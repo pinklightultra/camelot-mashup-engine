@@ -137,6 +137,8 @@ class TestRestoration(unittest.TestCase):
         manifest = json.loads((song_out / post_paths.RESTORATION_MANIFEST).read_text(encoding="utf-8"))
         self.assertEqual(manifest["post_path"], "restoration")
         self.assertEqual(manifest["restored_stems"], ["vocals"])
+        self.assertEqual(manifest["restored"][0]["preset"], "dereverb")
+        self.assertEqual(manifest["restored"][0]["model"], manifest["model"])
         self.assertIn("other", manifest["copied_stems"])
         self.assertIn("No saturation", manifest["note"])
         self.assertTrue((out_root / post_paths.RESTORATION_ROOT_MANIFEST).exists())

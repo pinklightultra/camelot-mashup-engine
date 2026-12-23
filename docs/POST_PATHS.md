@@ -57,6 +57,8 @@ python cli.py separate song.mp3 --output-dir my-stems --backend demucs --demucs-
 
 Install hints: `pip install demucs` for Demucs and `pip install "audio-separator[cpu]"` or `"audio-separator[gpu]"` for audio-separator. `python cli.py doctor` lists both as optional tools.
 
+audio-separator requires ffmpeg for its Separator setup. `separate` and `restore` add a discovered ffmpeg folder to PATH for the process automatically (from `FFMPEG_PATH`, PATH, or the Jellyfin fallback used by `doctor`), so a separate ffmpeg PATH entry is optional for these commands.
+
 ## Restoration path
 
 Restoration cleans isolated stems with audio-separator restoration models (MelBand RoFormer and VR Arch denoise, de-reverb and de-echo models). It runs on the stem files, before analysis or mixing.

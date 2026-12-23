@@ -220,6 +220,9 @@ def restore_stems_root(root, output_dir=None, preset="dereverb", stems="vocals",
                     rec = restore_audio(src, dst, preset=preset_name, model=model_name,
                                         stem=target_stem, model_dir=model_dir,
                                         separator_factory=factory)
+                    rec["preset"] = preset_name
+                    rec["model"] = model_name
+                    rec["target_stem"] = target_stem
                     rec["stem"] = kind
                     rec["source"] = str(src)
                     restored.append(rec)

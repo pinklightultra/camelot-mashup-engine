@@ -13,7 +13,7 @@ You need:
 Optional extras:
 
 - `audio-separator` (`pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`) for `separate` and `restore`
-- `ffmpeg` on `PATH` if other programs need it
+- `ffmpeg` on `PATH` if other programs need it. `separate` and `restore` also reuse a discovered ffmpeg via `FFMPEG_PATH`, PATH or the standard Jellyfin location, so audio-separator starts even when ffmpeg is not globally on PATH
 - `openai-whisper` for `generate-markers`
 - `demucs` for the `separate --backend demucs` path. Use a separate virtual environment when you want the CUDA build of PyTorch.
 

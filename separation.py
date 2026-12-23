@@ -33,6 +33,31 @@ class SeparationError(RuntimeError):
     """Stem isolation failed."""
 
 
+def ensure_ffmpeg_on_path():
+    """Put a discovered ffmpeg folder on PATH for the current process.
+
+    audio-separator calls `ffmpeg -version` when its Separator is created. On
+    Windows ffmpeg may exist outside PATH (for example the Jellyfin install),
+    so reuse doctor.find_ffmpeg before audio-separator checks.
+    """
+    import os
+    import shutil
+    if shutil.which("ffmpeg"):
+        return shutil.which("ffmpeg")
+    try:
+        from doctor import find_ffmpeg
+        ff = find_ffmpeg()
+    except Exception:
+        ff = None
+    if ff and Path(ff).exists():
+        folder = str(Path(ff).parent)
+        cur = os.environ.get("PATH", "")
+        if folder.lower() not in cur.lower():
+            os.environ["PATH"] = folder + os.pathsep + cur
+        return ff
+    return None
+
+
 def import_audio_separator():
     """Import and return the audio_separator Separator class."""
     try:
@@ -41,6 +66,7 @@ def import_audio_separator():
         raise SeparationError(
             f"audio-separator is not installed or cannot be imported ({e}). "
             f"Install it with: {INSTALL_HINT}")
+    ensure_ffmpeg_on_path()
     return Separator
 
 

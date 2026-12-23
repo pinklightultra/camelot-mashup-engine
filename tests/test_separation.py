@@ -146,6 +146,19 @@ class TestSeparation(unittest.TestCase):
             separation.separate_with_demucs(self.input, self.base / "bad", runner=bad_runner)
         self.assertIn("demucs exploded", str(ctx.exception))
 
+    def test_ensure_ffmpeg_on_path_uses_doctor_fallback(self):
+        fake_ffmpeg = self.base / "ffmpeg.exe"
+        fake_ffmpeg.write_bytes(b"")
+        old_path = os.environ.get("PATH", "")
+        try:
+            with mock.patch("shutil.which", return_value=None):
+                with mock.patch("doctor.find_ffmpeg", return_value=str(fake_ffmpeg)):
+                    got = separation.ensure_ffmpeg_on_path()
+            self.assertEqual(got, str(fake_ffmpeg))
+            self.assertIn(str(self.base).lower(), os.environ.get("PATH", "").lower())
+        finally:
+            os.environ["PATH"] = old_path
+
     def test_cli_separate_audio_separator_with_fake(self):
         with mock.patch.object(separation, "import_audio_separator", return_value=FakeSeparator):
             rc, out, err = _run(["separate", str(self.input), "--output-dir", str(self.base / "stems")])
