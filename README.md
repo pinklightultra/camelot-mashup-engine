@@ -102,12 +102,13 @@ BPM and key come from the first available source:
 1. MusicBrainz / AcousticBrainz, when `--no-db` is not set and artist/title match.
 2. ID3 `TBPM` and `TKEY` on the stem files. `TKEY` accepts Camelot codes (`6A`) or musical names (`Gm`, `F#m`, `Abmin`).
 3. Folder-name tags: `[152 BPM]` and `[G#m 1A]`.
-4. Drum-stem tempo detection and vocal-stem key estimation (pyin note histogram plus chroma cross-vote).
+4. Drum-stem tempo detection, fitted to the downbeat grid, and harmonic key estimation from the `other` and `bass` stems. Constant sine-wave probes for all 12 major and 12 minor triads score 1.5 s blocks of the harmonic chroma; the sine-triad key scores are z-scored and blended at 20% with the chroma profile correlations (80%). The analysis also stores the pure triad result (`triad_key`), the best major and minor scale candidates (`key_major`, `key_minor`), the top triads (`major_triads`, `minor_triads`) and `key_candidates`. The vocal-stem pyin histogram plus chroma cross-vote is the fallback when harmonic confidence is low.
 
 Beat grid:
 
 - `*_vocal_song_labels.txt` markers win when present.
-- Otherwise the grid comes from the drum stem: beat tracking plus kick/snare/chord-flux scoring for the downbeat phase.
+- Otherwise the grid comes from the drum stem: beat tracking plus kick/snare/chord-flux scoring for the downbeat phase. `extract_beat_grid` uses the drum tempo as its hint when none is passed.
+- `bpm` in the analysis matches `grid_bpm`, the constant tempo fitted to the downbeat times. `grid_residual_median_ms` and `grid_residual_max_ms` report how far the downbeats drift from that constant grid.
 
 Vocal segments use RMS activity first, with pyin voiced frames as a fallback when RMS finds nothing.
 

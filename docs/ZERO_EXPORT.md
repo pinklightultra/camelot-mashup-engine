@@ -76,7 +76,7 @@ The export was built against the public SDK. It has not been run on physical Zer
 
 ## ID3 handling
 
-`camelot_mashup.analyze_song` reads `TBPM` and `TKEY` from the stem files first. If both are missing it falls back to `[NNN BPM] [Key]` folder-name tags, then to drum-stem tempo and vocal-key estimation. `TKEY` accepts Camelot codes (`6A`) and musical names (`Gm`, `F#m`, `Abmin`).
+`camelot_mashup.analyze_song` reads `TBPM` and `TKEY` from the stem files first. If both are missing it falls back to `[NNN BPM] [Key]` folder-name tags, then to grid-fitted drum-stem tempo and harmonic key estimation (with vocal-key fallback). `TKEY` accepts Camelot codes (`6A`) and musical names (`Gm`, `F#m`, `Abmin`).
 
 `zero_export.py` writes the same tags into the exported WAV.
 

@@ -104,8 +104,14 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(a["bpm_source"], "DRUM_STEM")
         self.assertTrue(117 <= a["bpm"] <= 123, a["bpm"])
         self.assertEqual(a["key"], "8B", a)          # C major
-        self.assertIn(a["key_source"], ("HARMONIC_CHROMA", "VOCAL_HISTOGRAM+CROSS_VOTE",
-                                        "VOCAL_HISTOGRAM", "CROSS_CHROMA_FALLBACK"))
+        self.assertIn(a["key_source"], ("SINE_TRIAD+HARMONIC", "HARMONIC_CHROMA",
+                                        "VOCAL_HISTOGRAM+CROSS_VOTE", "VOCAL_HISTOGRAM",
+                                        "CROSS_CHROMA_FALLBACK"))
+        self.assertIsNotNone(a.get("triad_key"))
+        self.assertTrue(a.get("major_triads"))
+        self.assertTrue(a.get("minor_triads"))
+        self.assertIn(a.get("key_major"), ("8B", "8A"))
+        self.assertIn(a.get("key_minor"), ("8B", "8A"))
         self.assertIsNotNone(a.get("grid_bpm"))
         self.assertAlmostEqual(float(a["bpm"]), float(a["grid_bpm"]), delta=0.5)
         segs = a["vocal_segments"]

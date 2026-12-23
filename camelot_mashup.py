@@ -33,6 +33,7 @@ import csv
 import json
 import math
 import re
+from functools import lru_cache
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -41,6 +42,9 @@ import numpy as np
 
 SR = 22050
 HOP = 512
+# Weight of the sine-wave triad key score in the blended harmonic key vote.
+# 0.0 = chroma profile correlations only, 1.0 = sine-triad probes only.
+KEY_TRIAD_WEIGHT = 0.2
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 KS_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -546,6 +550,162 @@ def harmonic_key(y: np.ndarray, sr: int = SR):
     return _best_key_from_vector(c.mean(axis=1))
 
 
+@lru_cache(maxsize=4)
+def sine_triad_templates(sr: int = SR) -> dict:
+    """Chroma templates built from constant sine-wave triads.
+
+    For each of the 12 roots, synthesise a constant major triad (root, +4, +7
+    semitones) and a constant minor triad (root, +3, +7 semitones) out of pure
+    sine waves, then take the time-averaged chroma_cqt of each probe. Returns a
+    dict keyed by (root_pc, "major"|"minor") with L2-normalised 12-bin chroma.
+    """
+    import librosa
+    dur = 1.2
+    t = np.arange(int(dur * sr), dtype=np.float64) / float(sr)
+    out = {}
+    for mode, intervals in (("major", (0, 4, 7)), ("minor", (0, 3, 7))):
+        for root_pc in range(12):
+            midi0 = 48 + root_pc  # C3..B3
+            y = np.zeros_like(t)
+            for iv in intervals:
+                y += np.sin(2.0 * np.pi * float(librosa.midi_to_hz(midi0 + iv)) * t)
+            y = (0.2 * y / max(float(np.max(np.abs(y))), 1e-9)).astype(np.float32)
+            ch = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=HOP)
+            v = ch.mean(axis=1)
+            nrm = float(np.linalg.norm(v))
+            out[(root_pc, mode)] = v / nrm if nrm > 1e-12 else v
+    return out
+
+
+def sine_triad_key(y, sr: int = SR, bass=None, bass_weight: float = 0.25) -> dict | None:
+    """Key vote from the sine-wave triad probes.
+
+    Compares 1.5 s blocks of the tuning-corrected harmonic chroma with every
+    major and minor triad template. The mean similarity gives a major-triad
+    ranking and a minor-triad ranking. Diatonic key scores weight those triads
+    (major key: I, ii, iii, IV, V, vi; minor key: i, III, iv, v, VI, VII, with
+    the tonic triad weighted highest) and pick the best major candidate, the
+    best minor candidate, and the overall Camelot key.
+    """
+    import librosa
+    y = np.asarray(y, dtype=np.float32)
+    if len(y) < sr // 2:
+        return None
+    if bass is not None:
+        b = np.asarray(bass, dtype=np.float32)
+        n = min(len(y), len(b))
+        y = (y[:n] + float(bass_weight) * b[:n]).astype(np.float32)
+    try:
+        tuning = float(librosa.estimate_tuning(y=y, sr=sr))
+    except Exception:
+        tuning = 0.0
+    ch = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=HOP, tuning=tuning)
+    blk = max(16, int(round(1.5 * sr / HOP)))
+    step = max(4, blk // 4)
+    vecs = []
+    if ch.shape[1] >= blk:
+        for i in range(0, ch.shape[1] - blk + 1, step):
+            v = ch[:, i:i + blk].mean(axis=1)
+            nrm = float(np.linalg.norm(v))
+            if nrm > 1e-6:
+                vecs.append(v / nrm)
+    else:
+        v = ch.mean(axis=1)
+        nrm = float(np.linalg.norm(v))
+        if nrm > 1e-6:
+            vecs.append(v / nrm)
+    if not vecs:
+        return None
+    C = np.asarray(vecs)
+    keys = [(r, m) for m in ("major", "minor") for r in range(12)]
+    templates = sine_triad_templates(sr)
+    T = np.stack([templates[k] for k in keys], axis=1)
+    sim = C @ T  # (blocks, 24): cosine similarity of each block to each probe
+    soft = sim.mean(axis=0)
+    assign = sim.argmax(axis=1)
+    nblk = max(len(assign), 1)
+    maj_s, min_s = soft[:12], soft[12:]
+    hist_maj, hist_min = np.zeros(12), np.zeros(12)
+    for j in assign:
+        r, m = keys[int(j)]
+        (hist_maj if m == "major" else hist_min)[r] += 1.0
+    hist_maj /= nblk
+    hist_min /= nblk
+
+    key_scores = {}
+    maj_best = (None, -1e9)
+    min_best = (None, -1e9)
+    for k in range(12):
+        # major key root k: I ii iii IV V vi
+        code = CAMELOT_MAP[(NOTES[k], "major")]
+        sc = (3.0 * maj_s[k] + min_s[(k + 2) % 12] + min_s[(k + 4) % 12] +
+              2.0 * maj_s[(k + 5) % 12] + 2.0 * maj_s[(k + 7) % 12] +
+              2.0 * min_s[(k + 9) % 12]) / 11.0
+        key_scores[code] = float(sc)
+        if sc > maj_best[1]:
+            maj_best = (code, float(sc))
+        # minor key root k: i III iv v VI VII
+        code = CAMELOT_MAP[(NOTES[k], "minor")]
+        sc = (3.0 * min_s[k] + 2.0 * maj_s[(k + 3) % 12] + 2.0 * min_s[(k + 5) % 12] +
+              2.0 * min_s[(k + 7) % 12] + 2.0 * maj_s[(k + 8) % 12] +
+              1.0 * maj_s[(k + 10) % 12]) / 12.0
+        key_scores[code] = float(sc)
+        if sc > min_best[1]:
+            min_best = (code, float(sc))
+    ranked = sorted(key_scores.items(), key=lambda kv: -kv[1])
+    best_code, best_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else best_score
+    maj_order = np.argsort(-maj_s)[:3]
+    min_order = np.argsort(-min_s)[:3]
+    return {
+        "camelot": best_code,
+        "score": round(float(best_score), 4),
+        "margin": round(float(best_score - second_score), 4),
+        "major_key": maj_best[0],
+        "major_score": round(float(maj_best[1]), 4),
+        "minor_key": min_best[0],
+        "minor_score": round(float(min_best[1]), 4),
+        "major_triads": [
+            {"root": NOTES[int(i)], "score": round(float(maj_s[int(i)]), 4),
+             "share": round(float(hist_maj[int(i)]), 4)} for i in maj_order
+        ],
+        "minor_triads": [
+            {"root": NOTES[int(i)], "score": round(float(min_s[int(i)]), 4),
+             "share": round(float(hist_min[int(i)]), 4)} for i in min_order
+        ],
+        "key_scores": {c: round(float(s), 5) for c, s in ranked},
+        "candidates": [{"camelot": c, "score": round(float(s), 4)} for c, s in ranked[:3]],
+    }
+
+
+def _zscore_dict(d: dict) -> dict:
+    if not d:
+        return {}
+    vals = np.asarray(list(d.values()), dtype=np.float64)
+    sd = float(vals.std())
+    if sd <= 1e-12:
+        return {k: 0.0 for k in d}
+    mean = float(vals.mean())
+    return {k: (float(v) - mean) / sd for k, v in d.items()}
+
+
+def blend_key_scores(harmonic_scores: dict, triad_info: dict | None,
+                     triad_weight: float = 0.2) -> str | None:
+    """Blend z-scored harmonic chroma correlations with sine-triad key scores."""
+    if not harmonic_scores:
+        return None
+    if not triad_info or not triad_info.get("key_scores"):
+        return max(harmonic_scores, key=harmonic_scores.get)
+    zh = _zscore_dict(harmonic_scores)
+    zs = _zscore_dict(triad_info["key_scores"])
+    codes = [c for c in zh if c in zs]
+    if not codes:
+        return max(harmonic_scores, key=harmonic_scores.get)
+    w = float(np.clip(triad_weight, 0.0, 1.0))
+    blended = {c: (1.0 - w) * zh[c] + w * zs[c] for c in codes}
+    return max(blended, key=blended.get)
+
+
 def vocal_key(y: np.ndarray, sr: int = SR):
     """Key vote from the vocal stem: pyin -> note medians snapped to the
     chromatic grid (after global tuning-offset removal), histogram
@@ -647,7 +807,8 @@ def bar_chroma_for(song: dict, sr: int = SR):
 
 
 # ---------------------------------------------------------------- analysis
-def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
+def analyze_song(song: dict, use_db: bool = True, sr: int = SR,
+                 triad_weight: float = KEY_TRIAD_WEIGHT) -> dict:
     stems = song["stems"]
     y_voc = load_audio(stems["vocals"], sr)
     duration = len(y_voc) / sr
@@ -686,29 +847,49 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
     if key is None and hint_key:
         key = hint_key
         key_source = "ID3_TAG" if id3_key else "FILENAME_TAG"
+    triad_info = None
     if key is None:
         # Harmonic stems carry the most reliable key evidence. Prefer the
-        # melodic 'other' stem with a small bass vote; fall back to vocal key
-        # estimation when no harmonic stem exists or harmonic confidence is low.
+        # melodic 'other' stem with a small bass vote; also probe the harmonic
+        # chroma with constant sine-wave major/minor triads. Fall back to vocal
+        # key estimation when no harmonic stem exists or confidence is low.
         harm_corrs, bass_corrs = {}, {}
+        y_other = y_bass = None
         try:
             if "other" in stems:
-                harm_corrs = chroma_correlations(load_audio(stems["other"], sr), sr)
+                y_other = load_audio(stems["other"], sr)
+                harm_corrs = chroma_correlations(y_other, sr)
                 if "bass" in stems:
-                    bass_corrs = chroma_correlations(load_audio(stems["bass"], sr), sr)
+                    y_bass = load_audio(stems["bass"], sr)
+                    bass_corrs = chroma_correlations(y_bass, sr)
             else:
-                harm_corrs = chroma_correlations(instrumental_audio(song, sr), sr)
+                y_other = instrumental_audio(song, sr)
+                harm_corrs = chroma_correlations(y_other, sr)
         except Exception:
             harm_corrs, bass_corrs = {}, {}
+        try:
+            if y_other is not None and y_bass is not None:
+                n = min(len(y_other), len(y_bass))
+                triad_info = sine_triad_key(y_other[:n], sr, bass=y_bass[:n], bass_weight=0.25)
+            elif y_other is not None:
+                triad_info = sine_triad_key(y_other, sr)
+        except Exception:
+            triad_info = None
         harmonic_combined = None
+        harm_scores = {}
         if harm_corrs:
             h_sources = [(1.0, harm_corrs)]
             if bass_corrs:
                 h_sources.append((0.1, bass_corrs))
             harmonic_combined = _combined_key(h_sources)
+            harm_scores = {c: (v + 0.1 * bass_corrs.get(c, v)) / 1.1 for c, v in harm_corrs.items()}
         harm_top_corr = max(harm_corrs.values()) if harm_corrs else -1.0
         if harmonic_combined and harm_top_corr >= 0.45:
-            key, key_source = harmonic_combined, "HARMONIC_CHROMA"
+            blended = blend_key_scores(harm_scores, triad_info, triad_weight=triad_weight)
+            if blended:
+                key, key_source = blended, "SINE_TRIAD+HARMONIC"
+            else:
+                key, key_source = harmonic_combined, "HARMONIC_CHROMA"
         else:
             vk = vocal_key(y_voc, sr)
             voc_chroma_corrs = {}
@@ -791,6 +972,13 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
         "grid_bpm": round(float(grid_bpm), 3) if grid_bpm else None,
         "grid_residual_median_ms": round(float(grid_resid_med), 2),
         "grid_residual_max_ms": round(float(grid_resid_max), 2),
+        "key_major": triad_info.get("major_key") if triad_info else None,
+        "key_minor": triad_info.get("minor_key") if triad_info else None,
+        "triad_key": triad_info.get("camelot") if triad_info else None,
+        "triad_key_score": triad_info.get("score") if triad_info else None,
+        "major_triads": triad_info.get("major_triads") if triad_info else [],
+        "minor_triads": triad_info.get("minor_triads") if triad_info else [],
+        "key_candidates": triad_info.get("candidates") if triad_info else [],
         "tuning_offset_cents": tuning_offset,
         "vocal_segments": vocal_segs,
         "stems": {k: v.name for k, v in stems.items()},

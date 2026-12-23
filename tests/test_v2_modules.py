@@ -297,5 +297,47 @@ class TestV2Modules(unittest.TestCase):
         self.assertEqual(segs[1], {"start": 8.0, "end": 16.0})
 
 
+class TestSineTriadKey(unittest.TestCase):
+    @staticmethod
+    def _progression(chords, dur=1.6):
+        import librosa
+        t = np.arange(int(dur * SR), dtype=np.float64) / float(SR)
+        parts = []
+        for root_pc, mode in chords:
+            iv = (0, 4, 7) if mode == "major" else (0, 3, 7)
+            y = np.zeros_like(t)
+            for k in iv:
+                y += np.sin(2 * np.pi * float(librosa.midi_to_hz(60 + root_pc + k)) * t)
+            parts.append(0.15 * y)
+        return np.concatenate(parts).astype(np.float32)
+
+    def test_sine_templates_are_pure_triads(self):
+        T = cm.sine_triad_templates(SR)
+        self.assertEqual(len(T), 24)
+        for key, members in (((0, "major"), {0, 4, 7}), ((9, "minor"), {9, 0, 4})):
+            v = T[key]
+            top = {int(i) for i in np.argsort(-v)[:3]}
+            self.assertEqual(top, members)
+            self.assertGreater(float((v[list(members)] ** 2).sum() / (v ** 2).sum()), 0.95)
+
+    def test_major_progression_c_major(self):
+        y = self._progression([(0, "major"), (5, "major"), (7, "major"), (0, "major")])
+        r = cm.sine_triad_key(y, SR)
+        self.assertEqual(r["camelot"], "8B", r)
+        self.assertEqual(r["major_key"], "8B", r)
+        self.assertEqual(r["minor_key"], "8A", r)
+        self.assertEqual(r["major_triads"][0]["root"], "C", r)
+        self.assertIn("F", [t["root"] for t in r["major_triads"][:2]], r)
+        self.assertIn("G", [t["root"] for t in r["major_triads"][:3]], r)
+
+    def test_minor_progression_a_minor(self):
+        y = self._progression([(9, "minor"), (2, "minor"), (4, "minor"), (9, "minor")])
+        r = cm.sine_triad_key(y, SR)
+        self.assertEqual(r["camelot"], "8A", r)
+        self.assertEqual(r["minor_key"], "8A", r)
+        self.assertEqual(r["minor_triads"][0]["root"], "A", r)
+        self.assertEqual(r["major_key"], "8B", r)
+
+
 if __name__ == "__main__":
     unittest.main()
