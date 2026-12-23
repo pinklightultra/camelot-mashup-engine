@@ -1,0 +1,7 @@
+numpy
+scipy
+librosa
+soundfile
+mutagen
+# Optional: openai-whisper (CUDA) for marker / word-timestamp generation
+# Optional: pyinstaller for build_portable.ps1

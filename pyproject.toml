@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "camelot-mashup-engine"
+version = "1.0.0"
+description = "Camelot-key combined vocal/instrumental mashup engine with Drift DJ Zero export"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "numpy",
+    "scipy",
+    "librosa",
+    "soundfile",
+    "mutagen",
+]
+
+[project.scripts]
+camelot-mashup = "camelot_mashup:main"
+# zero-export is also provided as a module: python -m zero_export ...
+
+[tool.setuptools]
+py-modules = [
+    "camelot_mashup",
+    "arrangement",
+    "bar_grid",
+    "mix_dsp",
+    "word_alignment",
+    "whisper_bar_grid",
+    "zero_export",
+    "app",
+]
