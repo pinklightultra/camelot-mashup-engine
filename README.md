@@ -163,6 +163,8 @@ python -m unittest discover -s tests -v
 
 The suite covers drum tempo, vocal key, marker parsing, pairing rules, scoring, chord-locked placement, spectral ducking, tape renders, word alignment, Zero export format, ID3 handling, beat-grid math, `zero.db` schema, and Rekordbox XML.
 
+[docs/BENCHMARK.md](docs/BENCHMARK.md) records the double-blind BPM and key test on the Juesswork acapella control set.
+
 ## Project layout
 
 | Path | Content |
