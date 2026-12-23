@@ -115,10 +115,10 @@ class TestIntegration(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM Audio_Data_Entity").fetchone()[0], len(entries))
         db.close()
 
-    def test_score_clean_render_is_marked_clean(self):
+    def test_score_clean_render_is_default(self):
         render_dir = self.base / "clean_renders"
         rc, out, err = run_cli(["score", str(self.root), "--no-db", "--top", "1",
-                                "--render-dir", str(render_dir), "--variant", "clean"])
+                                "--render-dir", str(render_dir)])
         self.assertEqual(rc, 0, out + err)
         wavs = list(render_dir.glob("*.wav"))
         self.assertEqual(len(wavs), 1, wavs)

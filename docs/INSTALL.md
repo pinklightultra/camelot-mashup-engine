@@ -129,7 +129,7 @@ Result: one line per song with BPM, key, sources and downbeat count. A `DRIFT` s
 
 ```bash
 python cli.py score my-stems --no-db --top 5 --max-stretch-pct 25 \
-  --render-dir out/renders --variant warm_cassette --zero-export-dir out/zero_export
+  --render-dir out/renders --variant clean --zero-export-dir out/zero_export
 ```
 
 Result: `out/renders/*.wav` for the best pairs and `out/zero_export/` with `zero.db`, `rekordbox.xml`, `manifest.json` and tagged WAVs.

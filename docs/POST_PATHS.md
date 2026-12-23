@@ -106,20 +106,23 @@ python cli.py score my-stems_RESTORED --no-db --render-dir out/renders --variant
 
 ## Saturation path
 
-Saturation is creative finishing on an already rendered mix. It is not restoration and does not clean stems.
+Saturation is creative finishing on an already rendered mix. It is not restoration and does not clean stems. Tape distortion and saturation are off by default (`score --variant clean`); pass a tape variant to opt in.
 
 ```bash
-# Clean render, no saturation
+# Default: clean render, no saturation
+python cli.py score my-stems --no-db --render-dir out/renders
+
+# Explicit clean render
 python cli.py score my-stems --no-db --render-dir out/renders --variant clean
 
-# One saturation variant
+# Opt in to one saturation variant
 python cli.py score my-stems --no-db --render-dir out/renders --variant warm_cassette
 
-# All five saturation variants
+# Opt in to all five saturation variants
 python cli.py score my-stems --no-db --render-dir out/renders --variant all --top 3
 ```
 
-Variants: `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`.
+Variants: `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`. `clean` (the default) writes `_CLEAN.wav` with no tape distortion.
 
 Rules for the saturation path:
 
@@ -147,6 +150,30 @@ All presets and documented models were downloaded and run with audio-separator 0
 | `restore --preset dereverb_vr` | `UVR-De-Reverb-aufr33-jarredou.pth` | restored vocals + manifests |
 
 All restored roots had `post_path: restoration`, the copied `no_vocals.wav`, and no `*SATURATION*` files. The analyzed `htdemucs.yaml` stems produced `bpm=120.186 (DRUM_STEM)` and `key=8B (SINE_TRIAD+HARMONIC)` on the synthetic fixture. The full model set referenced here is about 6.9 GB; models are cached in `separator_model_dir` or audio-separator's default cache.
+
+### Acapella excerpt check
+
+Three 8 s excerpts from Juesswork acapella files (Eminem - Without Me, Gnarls Barkley - Crazy, Rihanna - Diamonds) were run through all six restoration presets with audio-separator 0.49.1 on CPU. Each excerpt started at the first sustained vocal segment. No subjective listening test was done.
+
+Metric: `relative quiet suppression dB` = (restored quiet RMS - original quiet RMS) - (restored active RMS - original active RMS) over 30 ms frames, where quiet is the lowest 20% of frames and active the top 40%. Negative values mean quiet frames, including noise and reverb tails, were attenuated more than the vocal; positive values mean the quiet level rose relative to the vocal. `Envelope corr` is the correlation of log frame-RMS envelopes between original and restored audio.
+
+| Preset | Eminem suppression / corr | Gnarls Barkley suppression / corr | Rihanna suppression / corr |
+|---|---|---|---|
+| `denoise` | -0.7 dB / 0.999 | +3.9 dB / 0.875 | -0.0 dB / 1.000 |
+| `denoise_aggressive` | -0.7 dB / 0.999 | +3.9 dB / 0.873 | -0.0 dB / 1.000 |
+| `dereverb` | -5.3 dB / 0.985 | +0.0 dB / 0.724 | -4.0 dB / 0.385 |
+| `dereverb_light` | -5.4 dB / 0.986 | -0.8 dB / 0.777 | -3.3 dB / 0.374 |
+| `dereverb_echo` | -8.3 dB / 0.846 | -1.8 dB / 0.818 | +0.1 dB / 0.289 |
+| `dereverb_vr` | -4.5 dB / 0.994 | -0.5 dB / 1.000 | -1.5 dB / 0.990 |
+
+Readings:
+
+- De-reverb models clearly attenuated quiet frames relative to the vocal on the Eminem and Rihanna excerpts, by 1.5 to 8.3 dB. `dereverb_vr` was fast (about 5 s per 8 s on CPU) and preserved the RMS envelope best (corr 0.990 to 1.000) with a smaller effect.
+- `dereverb_echo` was the most aggressive on Eminem (-8.3 dB) and also changed the envelope most (corr 0.846 on Eminem, 0.289 on Rihanna), so it needs a listening check before production use.
+- The denoise presets had almost no relative effect on Eminem and Rihanna, and on Gnarls Barkley they raised quiet-frame level by about 4 dB with envelope correlation 0.87. Do not use denoise on acapellas without checking the output.
+- Rihanna's de-reverb runs had low envelope correlation (0.37 to 0.39) on this sustained-vocal excerpt, so they alter the vocal dynamics noticeably even when quiet-frame suppression looks good.
+
+This is a small objective check, not a quality verdict; listen to restored stems before committing to a preset.
 
 ## Why the split exists
 

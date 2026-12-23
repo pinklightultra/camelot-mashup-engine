@@ -27,7 +27,7 @@ Score every compatible vocal × instrumental pair, then optionally render the to
 ```bash
 python cli.py score <stems-root> \
   --max-stretch-pct 25 --no-db --no-warp \
-  --render-dir out --variant warm_cassette --top 10 \
+  --render-dir out --variant clean --top 10 \
   --zero-export-dir out/zero_export
 ```
 
@@ -43,7 +43,7 @@ python cli.py score <stems-root> \
 | `--no-duck` | off | Disable spectral ducking |
 | `--no-warp` | off | Disable bar-by-bar time stretching |
 | `--render-dir DIR` | none | Render the top N results into DIR with a `render_manifest.json` |
-| `--variant NAME` | `warm_cassette` | Saturation post path: `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, `all`, or `clean` (no saturation). Saturation files end `_SATURATION_<variant>.wav`; clean files end `_CLEAN.wav` |
+| `--variant NAME` | `clean` | Post-mix path. `clean` (default) writes `_CLEAN.wav` and leaves tape distortion off. Saturation is opt-in: `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, or `all`, writing `_SATURATION_<variant>.wav` |
 | `--top N` | `10` | How many ranked pairs to render/export |
 | `--zero-export-dir DIR` | none | Also write a Zero package (`zero.db`, `rekordbox.xml`, `manifest.json`, 44.1 kHz WAVs) for the top N |
 | `--zero-device-music-dir PATH` | `/media/usb0/ZeroMashups` | Device-side folder stored in `Audio_Data_Entity.filepath` |

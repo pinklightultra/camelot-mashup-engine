@@ -37,6 +37,7 @@ class TestConfig(unittest.TestCase):
         cfg = cfgmod.load_config()
         self.assertEqual(cfg, cfgmod.DEFAULTS)
         self.assertEqual(cfgmod.get("key_triad_weight"), 0.2)
+        self.assertEqual(cfgmod.get("default_variant"), "clean")
         self.assertEqual(cfgmod.config_path(), self.cfg_file)
         for key, spec in cfgmod.SCHEMA.items():
             self.assertIn("type", spec)

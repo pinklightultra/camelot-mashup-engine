@@ -60,8 +60,8 @@ SCHEMA = {
         "help": "Default --duck-db for score.",
     },
     "default_variant": {
-        "type": "choice", "choices": list(TAPE_CHOICES), "default": "warm_cassette",
-        "help": "Default --variant for score.",
+        "type": "choice", "choices": list(TAPE_CHOICES), "default": "clean",
+        "help": "Default post-mix path for score. clean = no saturation; tape variants are opt-in.",
     },
     "zero_device_music_dir": {
         "type": "str", "default": "/media/usb0/ZeroMashups",

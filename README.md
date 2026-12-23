@@ -78,7 +78,7 @@ python cli.py analyze my-stems --no-db --write-sidecars
 
 python cli.py score my-stems \
   --no-db --max-stretch-pct 25 --top 5 \
-  --render-dir out/renders --variant warm_cassette \
+  --render-dir out/renders --variant clean \
   --zero-export-dir out/zero_export
 ```
 
@@ -131,7 +131,7 @@ Once stems are isolated, two post audio paths stay separate and never run togeth
 | Path | When it runs | Command | Output marker | Manifest |
 |---|---|---|---|---|
 | Restoration (cleanup) | On isolated stems, before analysis and mixing | `restore <root> --preset dereverb --stems vocals` | `<root>_RESTORED/` with canonical stems | `restoration.json`, `restoration_manifest.json` |
-| Saturation (creative) | On a rendered mix, after scoring and mixing | `score ... --render-dir out --variant warm_cassette` | `*_SATURATION_<variant>.wav` | `render_manifest.json` with `post_path: "saturation"` |
+| Saturation (creative, opt-in) | On a rendered mix, after scoring and mixing | `score ... --render-dir out --variant warm_cassette` | `*_SATURATION_<variant>.wav` | `render_manifest.json` with `post_path: "saturation"` |
 | Clean (none) | On a rendered mix | `score ... --render-dir out --variant clean` | `*_CLEAN.wav` | `render_manifest.json` with `post_path: "clean"` |
 
 Restoration example:
@@ -215,7 +215,7 @@ python cli.py config reset
 | `grid_drift_warn_max_ms` | `250` | Max residual threshold for `grid_drift_warning` |
 | `max_stretch_pct` | `6.0` | Default `--max-stretch-pct` for `score` |
 | `duck_db` | `2.8` | Default `--duck-db` for `score` |
-| `default_variant` | `warm_cassette` | Default saturation variant for `score`; one of the tape variants or `clean` |
+| `default_variant` | `clean` | Default post-mix path for `score`; `clean` disables tape saturation, tape variants are opt-in |
 | `separation_backend` | `audio-separator` | Default backend for `separate`: `audio-separator` or `demucs` |
 | `separation_model` | `htdemucs.yaml` | Default audio-separator model filename (or Demucs model name) |
 | `separation_preset` | empty | Optional audio-separator ensemble preset for `separate` |

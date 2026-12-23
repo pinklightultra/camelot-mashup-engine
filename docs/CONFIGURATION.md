@@ -42,7 +42,7 @@ Example config file:
   "grid_drift_warn_max_ms": 300.0,
   "max_stretch_pct": 10.0,
   "duck_db": 3.0,
-  "default_variant": "warm_cassette",
+  "default_variant": "clean",
   "zero_device_music_dir": "/media/usb0/ZeroMashups",
   "zero_playlist": "Zero Mashups",
   "whisper_model": "base"
@@ -77,7 +77,7 @@ Both drift keys apply to `analyze_song` sidecars and the Zero manifest. Both `sc
 |---|---|---|---|---|
 | `max_stretch_pct` | float | `6.0` | 0 to 100 | Default `--max-stretch-pct` for `score`. |
 | `duck_db` | float | `2.8` | 0 to 24 | Default `--duck-db` for `score`. |
-| `default_variant` | choice | `warm_cassette` | `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, `clean` | Default saturation variant for `score` (`clean` means no saturation). |
+| `default_variant` | choice | `clean` | `clean`, `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown` | Default post-mix path for `score`. `clean` keeps tape distortion off; tape variants are opt-in. |
 | `zero_device_music_dir` | string | `/media/usb0/ZeroMashups` | any path | Device folder stored in `zero.db` filepath and manifest. |
 | `zero_playlist` | string | `Zero Mashups` | any name | Playlist name for Zero export and Rekordbox XML. |
 | `whisper_model` | choice | `base` | `tiny`, `base`, `small` | Default Whisper model for `generate-markers`. |

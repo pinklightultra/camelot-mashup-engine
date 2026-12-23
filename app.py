@@ -87,7 +87,7 @@ class MashupApp:
             cfg = cfgmod.load_config()
         except cfgmod.ConfigError:
             cfg = dict(cfgmod.DEFAULTS)
-        variant = cfg.get("default_variant", "warm_cassette")
+        variant = cfg.get("default_variant", "clean")
         if variant not in TAPE_CHOICES:
             variant = "clean"
         self.stretch_var = tk.StringVar(value=str(cfg.get("max_stretch_pct", 25)))

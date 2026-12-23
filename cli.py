@@ -7,7 +7,7 @@ Commands:
   score <root> [--out scores.csv] [--max-stretch-pct 25] [--no-db]
         [--write-sidecars] [--stem-mode vocal_on_inst|vocal_plus_drums|drum_swap|auto]
         [--duck-db 2.8] [--no-duck] [--no-warp] [--render-dir DIR]
-        [--variant warm_cassette|vintage_reel|dusty_drifter|overdriven_crush|vaporwave_slowdown|all]
+        [--variant clean|warm_cassette|vintage_reel|dusty_drifter|overdriven_crush|vaporwave_slowdown|all]
         [--top 10] [--zero-export-dir DIR]
         [--zero-device-music-dir /media/usb0/ZeroMashups] [--zero-playlist "Zero Mashups"]
       Score compatible vocal x instrumental pairs, render mixes and optionally
