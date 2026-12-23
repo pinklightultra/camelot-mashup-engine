@@ -516,6 +516,20 @@ def _combined_key(sources) -> str:
     return best_code
 
 
+def grid_bpm_stats(downbeats):
+    """Fit a constant BPM to downbeat times. Returns (bpm, median_ms, max_ms)."""
+    dbs = np.asarray(downbeats, dtype=np.float64)
+    if len(dbs) < 3:
+        return None, 0.0, 0.0
+    idx = np.arange(len(dbs), dtype=np.float64)
+    slope, intercept = np.polyfit(idx, dbs, 1)
+    if slope <= 0.05:
+        return None, 0.0, 0.0
+    bpm = 240.0 / float(slope)
+    resid = np.abs(dbs - (intercept + slope * idx)) * 1000.0
+    return float(bpm), float(np.median(resid)), float(np.max(resid))
+
+
 def chroma_correlations(y: np.ndarray, sr: int = SR) -> dict:
     import librosa
     if len(y) < sr:
@@ -673,37 +687,52 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
         key = hint_key
         key_source = "ID3_TAG" if id3_key else "FILENAME_TAG"
     if key is None:
-        vk = vocal_key(y_voc, sr)
-        harm_corrs, voc_chroma_corrs = {}, {}
+        # Harmonic stems carry the most reliable key evidence. Prefer the
+        # melodic 'other' stem with a small bass vote; fall back to vocal key
+        # estimation when no harmonic stem exists or harmonic confidence is low.
+        harm_corrs, bass_corrs = {}, {}
         try:
-            harm_corrs = chroma_correlations(instrumental_audio(song, sr), sr)
-        except Exception:
-            pass
-        try:
-            voc_chroma_corrs = chroma_correlations(y_voc, sr)
-        except Exception:
-            pass
-        if vk:
-            tuning_offset = vk["tuning_offset_cents"]
-            sources = [(0.50, vk.get("correlations", {}))]
-            if voc_chroma_corrs:
-                sources.append((0.25, voc_chroma_corrs))
-            if harm_corrs:
-                sources.append((0.25, harm_corrs))
-            combined = _combined_key(sources)
-            if combined:
-                key, key_source = combined, "VOCAL_HISTOGRAM+CROSS_VOTE"
+            if "other" in stems:
+                harm_corrs = chroma_correlations(load_audio(stems["other"], sr), sr)
+                if "bass" in stems:
+                    bass_corrs = chroma_correlations(load_audio(stems["bass"], sr), sr)
             else:
-                key, key_source = vk["camelot"], "VOCAL_HISTOGRAM"
+                harm_corrs = chroma_correlations(instrumental_audio(song, sr), sr)
+        except Exception:
+            harm_corrs, bass_corrs = {}, {}
+        harmonic_combined = None
+        if harm_corrs:
+            h_sources = [(1.0, harm_corrs)]
+            if bass_corrs:
+                h_sources.append((0.1, bass_corrs))
+            harmonic_combined = _combined_key(h_sources)
+        harm_top_corr = max(harm_corrs.values()) if harm_corrs else -1.0
+        if harmonic_combined and harm_top_corr >= 0.45:
+            key, key_source = harmonic_combined, "HARMONIC_CHROMA"
         else:
+            vk = vocal_key(y_voc, sr)
+            voc_chroma_corrs = {}
+            try:
+                voc_chroma_corrs = chroma_correlations(y_voc, sr)
+            except Exception:
+                pass
             sources = []
-            if voc_chroma_corrs:
-                sources.append((0.5, voc_chroma_corrs))
+            if vk:
+                tuning_offset = vk["tuning_offset_cents"]
+                sources.append((0.50, vk.get("correlations", {})))
             if harm_corrs:
-                sources.append((0.5, harm_corrs))
+                sources.append((0.35, harm_corrs))
+            if bass_corrs:
+                sources.append((0.05, bass_corrs))
+            if voc_chroma_corrs:
+                sources.append((0.15, voc_chroma_corrs))
             combined = _combined_key(sources) if sources else None
             if combined:
-                key, key_source = combined, "CROSS_CHROMA_FALLBACK"
+                key, key_source = combined, "VOCAL_HISTOGRAM+CROSS_VOTE"
+            elif vk:
+                key, key_source = vk.get("camelot"), "VOCAL_HISTOGRAM"
+            elif harmonic_combined:
+                key, key_source = harmonic_combined, "HARMONIC_CHROMA"
     # Beat / downbeat grid (bar-1): prefer Whisper marker file if present
     marker_path = song["folder"] / f'{song["folder"].name}_vocal_song_labels.txt'
     marker_data = None
@@ -750,11 +779,18 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
         vocal_segs = vocal_segments(y_voc, sr)
         marker_data = None
 
+    grid_bpm, grid_resid_med, grid_resid_max = grid_bpm_stats(analysis_downbeats)
+    if grid_bpm and bpm_source in ("DRUM_STEM", "INSTRUMENTAL_FALLBACK"):
+        bpm = grid_bpm
+
     analysis = {
         "song": song["name"], "artist": song["artist"], "title": song["title"],
-        "bpm": int(bpm) if bpm else None, "key": key,
+        "bpm": round(float(bpm), 3) if bpm else None, "key": key,
         "bpm_source": bpm_source, "key_source": key_source,
         "id3_bpm": id3_bpm, "id3_key": id3_key,
+        "grid_bpm": round(float(grid_bpm), 3) if grid_bpm else None,
+        "grid_residual_median_ms": round(float(grid_resid_med), 2),
+        "grid_residual_max_ms": round(float(grid_resid_max), 2),
         "tuning_offset_cents": tuning_offset,
         "vocal_segments": vocal_segs,
         "stems": {k: v.name for k, v in stems.items()},

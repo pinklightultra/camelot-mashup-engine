@@ -103,8 +103,11 @@ class TestEngine(unittest.TestCase):
         a = self.analysis["Tester - Alpha"]
         self.assertEqual(a["bpm_source"], "DRUM_STEM")
         self.assertTrue(117 <= a["bpm"] <= 123, a["bpm"])
-        self.assertEqual(a["key"], "8B", a)          # C major from vocal histogram
-        self.assertTrue(a["key_source"].startswith("VOCAL_HISTOGRAM"), a["key_source"])
+        self.assertEqual(a["key"], "8B", a)          # C major
+        self.assertIn(a["key_source"], ("HARMONIC_CHROMA", "VOCAL_HISTOGRAM+CROSS_VOTE",
+                                        "VOCAL_HISTOGRAM", "CROSS_CHROMA_FALLBACK"))
+        self.assertIsNotNone(a.get("grid_bpm"))
+        self.assertAlmostEqual(float(a["bpm"]), float(a["grid_bpm"]), delta=0.5)
         segs = a["vocal_segments"]
         self.assertEqual(len(segs), 2, segs)
         self.assertAlmostEqual(segs[0]["start"], 1.0, delta=0.35)

@@ -55,10 +55,12 @@ def _regularize_beats(raw_beats: np.ndarray, duration: float, bpm_hint: float | 
 
     beats = list(float(b) for b in raw)
 
-    # Prepend beats back toward t=0
+    # Prepend beats back toward t=0. Allow one missing beat just before the
+    # first detected beat (clamped to 0) so a clip trimmed on a downbeat keeps
+    # its grid anchored at the start.
     prepend = []
     t = beats[0] - ibi
-    while t >= -0.02:
+    while t >= -0.65 * ibi:
         prepend.append(max(t, 0.0))
         t -= ibi
     prepend.reverse()
@@ -104,6 +106,15 @@ def extract_beat_grid(
     duration = len(y_d) / float(sr) if sr > 0 else 0.0
     if duration <= 0.5:
         return {"beats": [], "downbeats": [], "bar_phase": 0, "beats_per_bar": beats_per_bar}
+
+    if bpm_hint is None:
+        # Use the engine's drum tempo estimator instead of letting beat_track
+        # default to 120 BPM (which causes octave errors, e.g. 202 vs 101).
+        try:
+            from camelot_mashup import drum_tempo as _drum_tempo
+            bpm_hint = float(_drum_tempo(y_d, sr))
+        except Exception:
+            bpm_hint = None
 
     raw_beats = np.array([], dtype=np.float64)
     try:
@@ -190,6 +201,13 @@ def extract_beat_grid(
         phase_scores[p] = score
 
     best_phase = int(np.argmax(phase_scores))
+    # Near-tie phases: prefer the earliest downbeat. Trimming or leading
+    # silence can make the periodic phase scores nearly equal.
+    top_score = float(np.max(phase_scores))
+    tol = 0.05 * max(abs(top_score), 1e-9)
+    candidates = [p for p in range(beats_per_bar) if phase_scores[p] >= top_score - tol]
+    if len(candidates) > 1 and len(beats) >= beats_per_bar:
+        best_phase = min(candidates, key=lambda p: float(beats[p]))
     downbeats = beats[best_phase::beats_per_bar]
     return {
         "beats": [round(float(b), 4) for b in beats],

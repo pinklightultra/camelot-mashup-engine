@@ -76,6 +76,33 @@ class TestV2Modules(unittest.TestCase):
         min_dists = [float(np.min(np.abs(det_downbeats - td))) for td in true_downbeats[:-1]]
         self.assertLess(float(np.median(min_dists)), 0.045, (min_dists, det_downbeats, true_downbeats))
 
+    def test_auto_bpm_hint_and_trimmed_downbeat_anchor(self):
+        # No bpm_hint must not fall back to librosa's 120 BPM default.
+        y_drums, true_beats = make_patterned_drums(bpm=100.0, n_beats=48, downbeat_phase=2)
+        grid_none = bg.extract_beat_grid(y_drums, SR, bpm_hint=None)
+        db_none = np.array(grid_none["downbeats"])
+        bpm_none = 240.0 / float(np.median(np.diff(db_none)))
+        self.assertAlmostEqual(bpm_none, 100.0, delta=1.5)
+
+        # A clip trimmed on a downbeat keeps its phase and anchors near t=0.
+        s0 = int(round(true_beats[2] * SR))
+        trimmed = bg.extract_beat_grid(y_drums[s0:], SR, bpm_hint=None)
+        db_trim = np.array(trimmed["downbeats"])
+        self.assertLess(float(db_trim[0]), 0.08, trimmed["downbeats"][:3])
+        self.assertEqual(trimmed["bar_phase"], 0)
+        self.assertAlmostEqual(240.0 / float(np.median(np.diff(db_trim))), 100.0, delta=1.5)
+
+    def test_grid_bpm_stats(self):
+        bpm, med, mx = cm.grid_bpm_stats([0.0, 2.0, 4.0, 6.0, 8.0])
+        self.assertAlmostEqual(bpm, 120.0, places=3)
+        self.assertLess(med, 1e-6)
+        self.assertLess(mx, 1e-6)
+        bpm2, med2, mx2 = cm.grid_bpm_stats([0.0, 2.02, 4.0, 6.0, 8.0])
+        self.assertAlmostEqual(bpm2, 120.0, delta=1.0)
+        self.assertGreater(med2, 0.0)
+        self.assertGreaterEqual(mx2, med2)
+        self.assertEqual(cm.grid_bpm_stats([]), (None, 0.0, 0.0))
+
     def test_bar_chord_matrix_and_transposed_similarity(self):
         # 4 bars @ 120 BPM (2.0 s per bar): C -> Am -> F -> G
         prog_c = [
