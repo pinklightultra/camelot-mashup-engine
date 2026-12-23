@@ -112,6 +112,7 @@ class TestEngine(unittest.TestCase):
         self.assertTrue(a.get("minor_triads"))
         self.assertIn(a.get("key_major"), ("8B", "8A"))
         self.assertIn(a.get("key_minor"), ("8B", "8A"))
+        self.assertIs(a.get("grid_drift_warning"), False)
         self.assertIsNotNone(a.get("grid_bpm"))
         self.assertAlmostEqual(float(a["bpm"]), float(a["grid_bpm"]), delta=0.5)
         segs = a["vocal_segments"]

@@ -6,7 +6,7 @@ Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `gui`, `version
 
 ## analyze
 
-Detect BPM, key, downbeat grid and vocal segments for every song folder under a root. Prints one line per song and updates in memory; add `--write-sidecars` to save `<folder>/<folder>.analysis.json`.
+Detect BPM, key, downbeat grid and vocal segments for every song folder under a root. Prints one line per song and updates in memory; add `--write-sidecars` to save `<folder>/<folder>.analysis.json`. A song line ends with `DRIFT` when the downbeat grid departs from the fitted constant tempo (`grid_drift_warning`). Sidecars include `key_major`, `key_minor`, `triad_key`, `major_triads`, `minor_triads`, `key_candidates`, `grid_drift_warning`, `grid_residual_median_ms` and `grid_residual_max_ms`.
 
 ```bash
 python cli.py analyze <stems-root> --no-db --write-sidecars

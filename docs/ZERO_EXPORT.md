@@ -23,7 +23,7 @@
 | `<name>.wav` | 44.1 kHz stereo PCM_16 WAV with ID3 tags `TIT2`, `TPE1`, `TALB`, `TCON`, `TBPM`, `TKEY`, `TDRC`, `COMM` |
 | `zero.db` | Zero library v1 SQLite using the SDK schema: song, audio, catalog, performance, curation, cuepoints, playlist, link tables, `Menu_Query` |
 | `rekordbox.xml` | Rekordbox-style XML: `TRACK` attributes `AverageBpm`, `Tonality`, `Location`; `TEMPO` child; `POSITION_MARK` cuepoints; `PLAYLISTS` |
-| `manifest.json` | BPM, `bpm_source`, key enum, grid start sample, residuals, cuepoints, checksum, device path |
+| `manifest.json` | BPM, `bpm_source`, key enum, grid start sample, residuals, `grid_drift_warning`, cuepoints, checksum, device path |
 
 ## Commands
 
@@ -59,7 +59,7 @@ Precedence for BPM and key in the exported package:
 2. ID3 `TBPM` or `TKEY` from `--id3-source` or the analysis sidecar (`id3_bpm`, `id3_key`).
 3. Downbeat linear fit for BPM, analysis key for key.
 
-`manifest.json` reports `bpm_source`, `grid_residual_median_ms` and `grid_residual_max_ms` against the chosen constant BPM. Large residuals mean the detected downbeats do not follow one constant grid, so Zero's beat sync will drift on that track. Check the manifest before a set.
+`manifest.json` reports `bpm_source`, `grid_residual_median_ms`, `grid_residual_max_ms` and `grid_drift_warning` against the chosen constant BPM. Large residuals mean the detected downbeats do not follow one constant grid, so Zero's beat sync will drift on that track. `grid_drift_warning` is true when the median residual exceeds 30 ms or the maximum exceeds 250 ms. Check the manifest before a set.
 
 ## Install on the device
 

@@ -140,6 +140,8 @@ class TestZeroExport(unittest.TestCase):
             # manifest JSON round-trips
             man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(man["title"], "Test Mashup")
+            self.assertIn("grid_drift_warning", man)
+            self.assertIsInstance(man["grid_drift_warning"], bool)
 
     def test_id3_normalize_and_read(self):
         self.assertEqual(cm.normalize_camelot_key("6a"), "6A")

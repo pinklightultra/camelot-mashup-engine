@@ -103,6 +103,22 @@ class TestV2Modules(unittest.TestCase):
         self.assertGreaterEqual(mx2, med2)
         self.assertEqual(cm.grid_bpm_stats([]), (None, 0.0, 0.0))
 
+    def test_halftime_rule_and_drift_flag(self):
+        from unittest import mock
+        y_drums, _ = make_patterned_drums(bpm=140.0, n_beats=48, downbeat_phase=2)
+        with mock.patch.object(cm, "_acf_ratio_2beat", return_value=0.9):
+            self.assertAlmostEqual(cm.apply_halftime_correction(y_drums, SR, 152.0), 152.0)
+        with mock.patch.object(cm, "_acf_ratio_2beat", return_value=0.5):
+            self.assertAlmostEqual(cm.apply_halftime_correction(y_drums, SR, 152.0), 76.0)
+        with mock.patch.object(cm, "_acf_ratio_2beat", return_value=0.5):
+            self.assertAlmostEqual(cm.apply_halftime_correction(y_drums, SR, 120.0), 120.0)
+        ratio = cm._acf_ratio_2beat(y_drums, SR, 152.0)
+        self.assertTrue(ratio is None or isinstance(float(ratio), float))
+        self.assertFalse(cm.grid_drift_warning(10.0, 100.0))
+        self.assertTrue(cm.grid_drift_warning(45.0, 100.0))
+        self.assertTrue(cm.grid_drift_warning(5.0, 400.0))
+        self.assertFalse(cm.grid_drift_warning(None, None))
+
     def test_bar_chord_matrix_and_transposed_similarity(self):
         # 4 bars @ 120 BPM (2.0 s per bar): C -> Am -> F -> G
         prog_c = [
@@ -337,6 +353,16 @@ class TestSineTriadKey(unittest.TestCase):
         self.assertEqual(r["minor_key"], "8A", r)
         self.assertEqual(r["minor_triads"][0]["root"], "A", r)
         self.assertEqual(r["major_key"], "8B", r)
+
+    def test_blend_relative_pair_resolves_with_triad_key(self):
+        harm = {"10A": 0.95, "10B": 0.80, "8A": 0.30, "9B": 0.20}
+        triad = {"camelot": "10B", "key_scores": {"10A": 0.52, "10B": 0.55, "8A": 0.20, "9B": 0.25}}
+        self.assertEqual(cm.blend_key_scores(harm, triad), "10B")
+        triad_other = {"camelot": "9B", "key_scores": {"10A": 0.50, "10B": 0.40, "8A": 0.10, "9B": 0.90}}
+        self.assertEqual(cm.blend_key_scores(harm, triad_other), "10A")
+        self.assertEqual(cm.blend_key_scores(harm, triad, triad_weight=0.0), "10A")
+        self.assertEqual(cm.blend_key_scores(harm, triad, triad_weight=0.2), "10B")
+        self.assertEqual(cm.blend_key_scores(harm, triad, triad_weight=0.2, resolve_relative=False), "10A")
 
 
 if __name__ == "__main__":

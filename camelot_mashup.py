@@ -45,6 +45,9 @@ HOP = 512
 # Weight of the sine-wave triad key score in the blended harmonic key vote.
 # 0.0 = chroma profile correlations only, 1.0 = sine-triad probes only.
 KEY_TRIAD_WEIGHT = 0.2
+# Drift thresholds for the constant-tempo downbeat fit (milliseconds).
+GRID_DRIFT_WARN_MEDIAN_MS = 30.0
+GRID_DRIFT_WARN_MAX_MS = 250.0
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 KS_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -340,6 +343,47 @@ def db_lookup(artist: str, title: str, duration: float):
 
 
 # ---------------------------------------------------------------- tempo
+HALFTIME_MIN_BPM = 135.0
+HALFTIME_ACF_RATIO = 0.70
+
+
+def _acf_ratio_2beat(y, sr: int, bpm: float):
+    """Onset-envelope autocorrelation at two beats relative to one beat.
+
+    Fast estimates on slow ballads often lock onto a subdivision (for example
+    152 BPM on a 76 BPM ballad). There the one-beat (subdivision) periodicity
+    is strong while the two-beat periodicity is weak, giving a low ratio. On
+    genuine fast tracks both are comparable.
+    """
+    import librosa
+    env = librosa.onset.onset_strength(y=np.asarray(y, dtype=np.float32), sr=sr, hop_length=HOP)
+    if len(env) < 20:
+        return None
+    env = env - env.mean()
+    nfft = 1 << int(np.ceil(np.log2(2 * len(env))))
+    ac = np.fft.irfft(np.abs(np.fft.rfft(env, nfft)) ** 2)[:len(env)]
+    if ac[0] <= 0:
+        return None
+    ac = ac / ac[0]
+    frame_dt = HOP / float(sr)
+    lags = np.arange(len(ac))
+    lag = 60.0 / float(bpm)
+    a1 = float(np.interp(lag / frame_dt, lags, ac))
+    a2 = float(np.interp(2.0 * lag / frame_dt, lags, ac))
+    if a1 <= 0.05:
+        return None
+    return a2 / a1
+
+
+def apply_halftime_correction(y, sr: int, bpm: float) -> float:
+    """Halve fast estimates on slow ballads whose subdivision dominates."""
+    if bpm >= HALFTIME_MIN_BPM and bpm / 2.0 >= 65.0:
+        ratio = _acf_ratio_2beat(y, sr, bpm)
+        if ratio is not None and ratio < HALFTIME_ACF_RATIO:
+            return float(bpm) / 2.0
+    return float(bpm)
+
+
 def drum_tempo(y: np.ndarray, sr: int = SR):
     """Tempo from a drum stem only (transient beat tracking, folded to 70-180)."""
     import librosa
@@ -395,6 +439,11 @@ def drum_tempo(y: np.ndarray, sr: int = SR):
                         shift = 0.5 * (s_m - s_p) / denom
                         if np.isfinite(shift):
                             bpm = float(np.clip(bpm + shift * step, bpm - step, bpm + step))
+    except Exception:
+        pass
+    # Half-time correction for slow ballads tracked at double tempo.
+    try:
+        bpm = apply_halftime_correction(y, sr, bpm)
     except Exception:
         pass
     while bpm < 70:
@@ -532,6 +581,12 @@ def grid_bpm_stats(downbeats):
     bpm = 240.0 / float(slope)
     resid = np.abs(dbs - (intercept + slope * idx)) * 1000.0
     return float(bpm), float(np.median(resid)), float(np.max(resid))
+
+
+def grid_drift_warning(median_ms, max_ms) -> bool:
+    """True when the downbeats depart from the fitted constant-tempo grid."""
+    return bool(float(median_ms or 0.0) > GRID_DRIFT_WARN_MEDIAN_MS or
+                float(max_ms or 0.0) > GRID_DRIFT_WARN_MAX_MS)
 
 
 def chroma_correlations(y: np.ndarray, sr: int = SR) -> dict:
@@ -690,8 +745,14 @@ def _zscore_dict(d: dict) -> dict:
 
 
 def blend_key_scores(harmonic_scores: dict, triad_info: dict | None,
-                     triad_weight: float = 0.2) -> str | None:
-    """Blend z-scored harmonic chroma correlations with sine-triad key scores."""
+                     triad_weight: float = 0.2, resolve_relative: bool = True) -> str | None:
+    """Blend z-scored harmonic chroma correlations with sine-triad key scores.
+
+    If the blended top two are a relative major/minor pair (same Camelot
+    number, different letter), the chroma profile correlations cannot separate
+    the two well because they share a pitch-class set. The triad estimate is
+    deferred to when it picks one of the pair.
+    """
     if not harmonic_scores:
         return None
     if not triad_info or not triad_info.get("key_scores"):
@@ -703,7 +764,15 @@ def blend_key_scores(harmonic_scores: dict, triad_info: dict | None,
         return max(harmonic_scores, key=harmonic_scores.get)
     w = float(np.clip(triad_weight, 0.0, 1.0))
     blended = {c: (1.0 - w) * zh[c] + w * zs[c] for c in codes}
-    return max(blended, key=blended.get)
+    ranked = sorted(blended.items(), key=lambda kv: -kv[1])
+    best = ranked[0][0]
+    if resolve_relative and w > 0 and len(ranked) > 1:
+        second = ranked[1][0]
+        if best[:-1] == second[:-1] and best[-1] != second[-1]:
+            triad_key = triad_info.get("camelot")
+            if triad_key in (best, second):
+                best = triad_key
+    return best
 
 
 def vocal_key(y: np.ndarray, sr: int = SR):
@@ -972,6 +1041,7 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR,
         "grid_bpm": round(float(grid_bpm), 3) if grid_bpm else None,
         "grid_residual_median_ms": round(float(grid_resid_med), 2),
         "grid_residual_max_ms": round(float(grid_resid_max), 2),
+        "grid_drift_warning": grid_drift_warning(grid_resid_med, grid_resid_max),
         "key_major": triad_info.get("major_key") if triad_info else None,
         "key_minor": triad_info.get("minor_key") if triad_info else None,
         "triad_key": triad_info.get("camelot") if triad_info else None,
@@ -1312,7 +1382,8 @@ def cmd_analyze(args):
             sidecar_path(song).write_text(json.dumps(a, indent=2), encoding="utf-8")
         print(f'{song["name"]}: bpm={a["bpm"]} ({a["bpm_source"]}) key={a["key"]} '
               f'({a["key_source"]}) vocal_segments={len(a["vocal_segments"])} '
-              f'downbeats={len(a.get("downbeats") or [])} bars={a.get("beats_per_bar", 4)}')
+              f'downbeats={len(a.get("downbeats") or [])} bars={a.get("beats_per_bar", 4)}'
+              f'{" DRIFT" if a.get("grid_drift_warning") else ""}')
     return 0
 
 
@@ -1414,7 +1485,8 @@ def cmd_score(args):
             entries.append(entry)
             print(f'zero-export {entry["local_audio_path"]} bpm={entry["bpm"]} '
                   f'key={entry["camelot"]}({entry["key"]}) '
-                  f'grid_start={entry["beat_grid_start_sample"]}')
+                  f'grid_start={entry["beat_grid_start_sample"]}'
+                  f'{" DRIFT" if entry.get("grid_drift_warning") else ""}')
         write_zero_db(entries, zdir / "zero.db", library_name="Zero Mashups",
                       playlist_name=args.zero_playlist)
         write_rekordbox_xml(entries, zdir / "rekordbox.xml", playlist_name=args.zero_playlist)

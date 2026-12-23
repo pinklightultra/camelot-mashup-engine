@@ -91,57 +91,8 @@ def _regularize_beats(raw_beats: np.ndarray, duration: float, bpm_hint: float | 
     return np.asarray(sorted(set(round(x, 6) for x in filled)), dtype=np.float64)
 
 
-def extract_beat_grid(
-    y_drums: np.ndarray,
-    sr: int,
-    bpm_hint: float | None = None,
-    y_harm: np.ndarray | None = None,
-    beats_per_bar: int = 4,
-) -> dict:
-    """Extract beat timestamps and bar-1 downbeats from a drum stem (+ optional
-    harmonic stem for chord-change flux on beat 1)."""
+def _downbeat_phase_scores(y_d, sr, beats, y_harm, beats_per_bar):
     import librosa
-
-    y_d = np.asarray(y_drums, dtype=np.float32)
-    duration = len(y_d) / float(sr) if sr > 0 else 0.0
-    if duration <= 0.5:
-        return {"beats": [], "downbeats": [], "bar_phase": 0, "beats_per_bar": beats_per_bar}
-
-    if bpm_hint is None:
-        # Use the engine's drum tempo estimator instead of letting beat_track
-        # default to 120 BPM (which causes octave errors, e.g. 202 vs 101).
-        try:
-            from camelot_mashup import drum_tempo as _drum_tempo
-            bpm_hint = float(_drum_tempo(y_d, sr))
-        except Exception:
-            bpm_hint = None
-
-    raw_beats = np.array([], dtype=np.float64)
-    try:
-        _tempo, bt = librosa.beat.beat_track(
-            y=y_d,
-            sr=sr,
-            start_bpm=float(bpm_hint or 120.0),
-            tightness=100,
-            units="time",
-        )
-        raw_beats = np.asarray(bt, dtype=np.float64)
-    except Exception:
-        raw_beats = np.array([], dtype=np.float64)
-
-    beats = _regularize_beats(raw_beats, duration, bpm_hint)
-    if len(beats) < beats_per_bar:
-        return {
-            "beats": [round(float(b), 4) for b in beats],
-            "downbeats": [round(float(beats[0]), 4)] if len(beats) else [0.0],
-            "bar_phase": 0,
-            "beats_per_bar": beats_per_bar,
-        }
-
-    # Score each candidate downbeat phase p in 0..beats_per_bar-1:
-    #   1. Kick energy (45-160 Hz) in a [-25 ms, +65 ms] window around beat 1
-    #   2. Backbeat snare/transient energy (250-3500 Hz) on beat 3 (or 2 & 4)
-    #   3. Harmonic chord-change flux at beat 1 when y_harm is supplied
     y_kick = _bandpass_1d(y_d, sr, 45.0, 160.0)
     y_snare = _bandpass_1d(y_d, sr, 250.0, 3500.0)
     pre = int(0.025 * sr)
@@ -155,7 +106,6 @@ def extract_beat_grid(
         if b > a:
             kick_e[idx] = float(np.sqrt(np.mean(y_kick[a:b] ** 2) + 1e-12))
             snare_e[idx] = float(np.sqrt(np.mean(y_snare[a:b] ** 2) + 1e-12))
-
     if kick_e.max() > 0:
         kick_e /= kick_e.max()
     if snare_e.max() > 0:
@@ -199,7 +149,10 @@ def extract_beat_grid(
             score += 0.45 * max(backbeat, 0.85 * half_time_snare)
             score += 0.25 * float(np.mean(kick_e[idx_3]))
         phase_scores[p] = score
+    return phase_scores
 
+
+def _best_phase(phase_scores, beats, beats_per_bar):
     best_phase = int(np.argmax(phase_scores))
     # Near-tie phases: prefer the earliest downbeat. Trimming or leading
     # silence can make the periodic phase scores nearly equal.
@@ -208,6 +161,90 @@ def extract_beat_grid(
     candidates = [p for p in range(beats_per_bar) if phase_scores[p] >= top_score - tol]
     if len(candidates) > 1 and len(beats) >= beats_per_bar:
         best_phase = min(candidates, key=lambda p: float(beats[p]))
+    return best_phase
+
+
+def extract_beat_grid(
+    y_drums: np.ndarray,
+    sr: int,
+    bpm_hint: float | None = None,
+    y_harm: np.ndarray | None = None,
+    beats_per_bar: int = 4,
+) -> dict:
+    """Extract beat timestamps and bar-1 downbeats from a drum stem (+ optional
+    harmonic stem for chord-change flux on beat 1)."""
+    import librosa
+
+    y_d = np.asarray(y_drums, dtype=np.float32)
+    duration = len(y_d) / float(sr) if sr > 0 else 0.0
+    if duration <= 0.5:
+        return {"beats": [], "downbeats": [], "bar_phase": 0, "beats_per_bar": beats_per_bar}
+
+    if bpm_hint is None:
+        # Use the engine's drum tempo estimator instead of letting beat_track
+        # default to 120 BPM (which causes octave errors, e.g. 202 vs 101).
+        try:
+            from camelot_mashup import drum_tempo as _drum_tempo
+            bpm_hint = float(_drum_tempo(y_d, sr))
+        except Exception:
+            bpm_hint = None
+
+    raw_beats = np.array([], dtype=np.float64)
+    try:
+        _tempo, bt = librosa.beat.beat_track(
+            y=y_d,
+            sr=sr,
+            start_bpm=float(bpm_hint or 120.0),
+            tightness=100,
+            units="time",
+        )
+        raw_beats = np.asarray(bt, dtype=np.float64)
+    except Exception:
+        raw_beats = np.array([], dtype=np.float64)
+
+    beats = None
+    # Slow tracks (< 90 BPM): direct beat tracking can lock onto irregular
+    # beats. Track at double tempo then decimate and keep the parity with the
+    # better downbeat phase score.
+    if bpm_hint and float(bpm_hint) < 90.0:
+        try:
+            _t2, bt2 = librosa.beat.beat_track(
+                y=y_d, sr=sr, start_bpm=float(bpm_hint) * 2.0,
+                tightness=100, units="time")
+            rb2 = np.asarray(bt2, dtype=np.float64)
+            if len(rb2) >= 2 * beats_per_bar:
+                best_cand = None
+                for parity in (0, 1):
+                    cand = _regularize_beats(rb2[parity::2], duration, bpm_hint)
+                    if len(cand) < beats_per_bar or len(cand) < 2:
+                        continue
+                    cand_bpm = 60.0 / float(np.median(np.diff(cand)))
+                    if abs(cand_bpm - float(bpm_hint)) / float(bpm_hint) > 0.15:
+                        continue
+                    ps = _downbeat_phase_scores(y_d, sr, cand, y_harm, beats_per_bar)
+                    score = float(np.max(ps))
+                    if best_cand is None or score > best_cand[0]:
+                        best_cand = (score, cand)
+                if best_cand is not None:
+                    beats = best_cand[1]
+        except Exception:
+            beats = None
+    if beats is None:
+        beats = _regularize_beats(raw_beats, duration, bpm_hint)
+    if len(beats) < beats_per_bar:
+        return {
+            "beats": [round(float(b), 4) for b in beats],
+            "downbeats": [round(float(beats[0]), 4)] if len(beats) else [0.0],
+            "bar_phase": 0,
+            "beats_per_bar": beats_per_bar,
+        }
+
+    # Score each candidate downbeat phase p in 0..beats_per_bar-1:
+    #   1. Kick energy (45-160 Hz) in a [-25 ms, +65 ms] window around beat 1
+    #   2. Backbeat snare/transient energy (250-3500 Hz) on beat 3 (or 2 & 4)
+    #   3. Harmonic chord-change flux at beat 1 when y_harm is supplied
+    phase_scores = _downbeat_phase_scores(y_d, sr, beats, y_harm, beats_per_bar)
+    best_phase = _best_phase(phase_scores, beats, beats_per_bar)
     downbeats = beats[best_phase::beats_per_bar]
     return {
         "beats": [round(float(b), 4) for b in beats],

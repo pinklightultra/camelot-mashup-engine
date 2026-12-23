@@ -42,6 +42,9 @@ from pathlib import Path
 import numpy as np
 
 ZERO_SR = 44100
+# Keep in sync with camelot_mashup.GRID_DRIFT_WARN_MEDIAN_MS / _MAX_MS.
+GRID_DRIFT_WARN_MEDIAN_MS = 30.0
+GRID_DRIFT_WARN_MAX_MS = 250.0
 
 # zdj_library_key_t enum order from zero-sdk/src/library/zdj_library.h
 # (value, Chromatic name, Camelot code) -- see zdj_library_key_match.
@@ -458,6 +461,9 @@ def prepare_zero_entry(
         "beat_grid_start_sample": grid["beat_grid_start_sample"],
         "grid_residual_median_ms": grid["grid_residual_median_ms"],
         "grid_residual_max_ms": grid["grid_residual_max_ms"],
+        "grid_drift_warning": bool(
+            float(grid.get("grid_residual_median_ms") or 0.0) > GRID_DRIFT_WARN_MEDIAN_MS or
+            float(grid.get("grid_residual_max_ms") or 0.0) > GRID_DRIFT_WARN_MAX_MS),
         "length_in_samples": audio["length_in_samples"],
         "duration_sec": audio["duration_sec"],
         "sample_rate": audio["sample_rate"], "channels": audio["channels"],
