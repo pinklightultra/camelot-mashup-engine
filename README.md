@@ -142,7 +142,7 @@ python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
 python cli.py score my-stems_RESTORED --no-db --render-dir out/renders --variant clean
 ```
 
-Restoration presets: `denoise`, `denoise_aggressive`, `dereverb` (default), `dereverb_light`, `dereverb_echo`, `dereverb_vr`. Pass `--model` and `--stem` for another audio-separator restoration model. Stems not selected with `--stems` are copied unchanged. Restoration never applies tape or saturation DSP, and saturation never calls separation or restoration models. [docs/POST_PATHS.md](docs/POST_PATHS.md) has the full table, model names and rules.
+Restoration presets: `denoise`, `denoise_aggressive`, `dereverb` (default), `dereverb_light`, `dereverb_echo`, `dereverb_vr`. Pass `--model` and `--stem` for another audio-separator restoration model. Stems not selected with `--stems` are copied unchanged. Restoration never applies tape or saturation DSP, and saturation never calls separation or restoration models. [docs/POST_PATHS.md](docs/POST_PATHS.md) has the full table, model names, live verification results and rules.
 
 ## Stems layout
 

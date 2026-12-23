@@ -129,6 +129,25 @@ Rules for the saturation path:
 - The Drift DJ Zero package is written from the clean mix (`*_CLEAN.wav`) with its own ID3 tags and beat grid. It is a separate export, not a restoration or saturation step.
 - The desktop app labels the control "Saturation variant:" and uses the same filename markers, including for Zero export filenames.
 
+## Live verification
+
+All presets and documented models were downloaded and run with audio-separator 0.49.1 on Windows CPU using an 8 s synthetic mix. Every command exited 0 and wrote readable 44.1 kHz stereo WAVs.
+
+| Path | Model or preset | Output |
+|---|---|---|
+| `separate` default | `htdemucs.yaml` | `vocals.wav`, `drums.wav`, `bass.wav`, `other.wav` |
+| `separate --model` | `UVR_MDXNET_KARA_2.onnx` | `vocals.wav`, `no_vocals.wav` |
+| `separate --model` | `model_bs_roformer_ep_317_sdr_12.9755.ckpt` | `vocals.wav`, `no_vocals.wav` |
+| `separate --preset` | `vocal_balanced` (`bs_roformer_vocals_resurrection_unwa.ckpt` + `melband_roformer_big_beta6x.ckpt`) | `vocals.wav`, `no_vocals.wav` |
+| `restore --preset denoise` | `denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt` | `vocals.wav` restored, `no_vocals.wav` copied, `restoration.json` |
+| `restore --preset denoise_aggressive` | `denoise_mel_band_roformer_aufr33_aggr_sdr_27.9768.ckpt` | restored vocals + manifests |
+| `restore --preset dereverb` | `dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt` | restored vocals + manifests |
+| `restore --preset dereverb_light` | `dereverb_mel_band_roformer_less_aggressive_anvuew_sdr_18.8050.ckpt` | restored vocals + manifests |
+| `restore --preset dereverb_echo` | `dereverb-echo_mel_band_roformer_sdr_13.4843_v2.ckpt` | restored vocals + manifests |
+| `restore --preset dereverb_vr` | `UVR-De-Reverb-aufr33-jarredou.pth` | restored vocals + manifests |
+
+All restored roots had `post_path: restoration`, the copied `no_vocals.wav`, and no `*SATURATION*` files. The analyzed `htdemucs.yaml` stems produced `bpm=120.186 (DRUM_STEM)` and `key=8B (SINE_TRIAD+HARMONIC)` on the synthetic fixture. The full model set referenced here is about 6.9 GB; models are cached in `separator_model_dir` or audio-separator's default cache.
+
 ## Why the split exists
 
 - Restoration bases decisions on a model of speech or music and removes noise or room sound. It belongs on isolated stems before tempo, key and chord analysis.

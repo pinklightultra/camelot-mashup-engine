@@ -89,7 +89,7 @@ python cli.py separate song.mp3 --output-dir my-stems
 python cli.py separate album_folder --output-dir my-stems --preset vocal_balanced
 ```
 
-Result: `my-stems/<song>/vocals.wav` plus `drums.wav`/`bass.wav`/`other.wav` (or `no_vocals.wav` for a two-stem model), plus `separation.json`. Models download automatically on first use into the audio-separator cache.
+Result: `my-stems/<song>/vocals.wav` plus `drums.wav`/`bass.wav`/`other.wav` (or `no_vocals.wav` for a two-stem model), plus `separation.json`. Models download automatically on first use into the audio-separator cache. Set `separator_model_dir` (or `--model-dir`) to keep them in a chosen folder. All restoration presets plus the documented separation models total about 6.9 GB.
 
 Option B, Demucs backend:
 
