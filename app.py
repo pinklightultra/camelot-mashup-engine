@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover - only on headless hosts
     tk = None
 
 import camelot_mashup as cm
+import config as cfgmod
 from zero_export import export_for_zero, write_zero_wav
 
 APP_NAME = "Camelot Mashup Engine"
@@ -81,14 +82,21 @@ class MashupApp:
 
         opts = ttk.LabelFrame(self.root, text="Options")
         opts.pack(fill="x", **pad)
-        self.stretch_var = tk.StringVar(value="25")
-        self.duck_var = tk.StringVar(value="2.8")
+        try:
+            cfg = cfgmod.load_config()
+        except cfgmod.ConfigError:
+            cfg = dict(cfgmod.DEFAULTS)
+        variant = cfg.get("default_variant", "warm_cassette")
+        if variant not in TAPE_CHOICES:
+            variant = "clean"
+        self.stretch_var = tk.StringVar(value=str(cfg.get("max_stretch_pct", 25)))
+        self.duck_var = tk.StringVar(value=str(cfg.get("duck_db", 2.8)))
         self.stem_mode_var = tk.StringVar(value="vocal_on_inst")
         self.nowarp_var = tk.BooleanVar(value=True)
-        self.variant_var = tk.StringVar(value="clean")
+        self.variant_var = tk.StringVar(value=variant)
         self.zero_var = tk.BooleanVar(value=True)
-        self.zero_dir_var = tk.StringVar(value="/media/usb0/ZeroMashups")
-        self.zero_playlist_var = tk.StringVar(value="Zero Mashups")
+        self.zero_dir_var = tk.StringVar(value=str(cfg.get("zero_device_music_dir", "/media/usb0/ZeroMashups")))
+        self.zero_playlist_var = tk.StringVar(value=str(cfg.get("zero_playlist", "Zero Mashups")))
 
         ttk.Label(opts, text="Max stretch %:").grid(row=0, column=0, sticky="w", padx=4)
         ttk.Entry(opts, textvariable=self.stretch_var, width=6).grid(row=0, column=1, sticky="w")

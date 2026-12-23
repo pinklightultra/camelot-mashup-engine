@@ -1,0 +1,157 @@
+# Install and Onboarding
+
+This guide takes a new machine from nothing to a rendered mashup and a Drift DJ Zero package.
+
+## Before you start
+
+You need:
+
+- Python 3.10 or newer (3.11 recommended)
+- About 2 GB free disk space for the environment and a few songs
+- One folder per song with separated stems (`vocals`, `drums`, `bass`, `other`), or `vocals` plus `no_vocals`
+
+Optional extras:
+
+- `ffmpeg` on `PATH` if other programs need it
+- `openai-whisper` for `generate-markers`
+- `demucs` to separate full songs into stems. Use a separate virtual environment when you want the CUDA build of PyTorch.
+
+## Windows
+
+1. Install Python 3.11 from python.org and tick "Add python.exe to PATH".
+2. Open PowerShell in the folder where you want the project.
+3. Clone and create a virtual environment:
+
+```powershell
+git clone https://github.com/pinklightultra/camelot-mashup-engine.git
+cd camelot-mashup-engine
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `.\.venv\Scripts\python.exe` directly instead of activating.
+
+4. Check the environment:
+
+```powershell
+python cli.py doctor
+```
+
+Result: required checks print `[OK]`. Optional tools such as Whisper or Demucs may print `[WARN]`; those features stay unavailable but the core pipeline works.
+
+## macOS and Linux
+
+```bash
+git clone https://github.com/pinklightultra/camelot-mashup-engine.git
+cd camelot-mashup-engine
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python cli.py doctor
+```
+
+On Debian or Ubuntu the Tkinter app needs `sudo apt install python3-tk`. `libsndfile` is normally bundled with the `soundfile` wheel; if `soundfile` import fails, install it with `sudo apt install libsndfile1` or `brew install libsndfile`.
+
+## Installing the commands
+
+Inside the activated environment:
+
+```bash
+python -m pip install -e .
+```
+
+Result: `camelot-mashup`, `camelot-mashup-gui` and `camelot-mashup-zero` are on `PATH`. All examples below also work as `python cli.py <command>` without this step.
+
+## Prepare stems
+
+The engine expects one folder per song:
+
+```
+my-stems/
+  Artist A - Song One/
+    vocals.wav  drums.wav  bass.wav  other.wav
+  Artist B - Song Two/
+    vocals.wav  drums.wav  bass.wav  other.wav
+```
+
+If you start from full songs, separate them with Demucs. The core environment does not include Demucs. Install it in a separate environment if you use CUDA or want to keep the core dependencies small:
+
+```bash
+python -m pip install demucs
+python -m demucs -n htdemucs -o my-stems-source song.mp3
+```
+
+Result: `my-stems-source/htdemucs/song/{vocals,drums,bass,other}.wav`. Point `analyze` at `my-stems-source/htdemucs` because that folder holds one subfolder per song.
+
+You can also use any other stem separator or existing acapella/instrumental files. Rename the files to `vocals`, `drums`, `bass` and `other` inside each song folder. `no_vocals.wav` can replace the three backing stems.
+
+## First run
+
+1. Analyze two songs:
+
+```bash
+python cli.py analyze my-stems --no-db --write-sidecars
+```
+
+Result: one line per song with BPM, key, sources and downbeat count. A `DRIFT` suffix means the downbeat grid departs from a constant tempo; check the sidecar residuals before relying on beat sync.
+
+2. Score, render and export:
+
+```bash
+python cli.py score my-stems --no-db --top 5 --max-stretch-pct 25 \
+  --render-dir out/renders --variant warm_cassette --zero-export-dir out/zero_export
+```
+
+Result: `out/renders/*.wav` for the best pairs and `out/zero_export/` with `zero.db`, `rekordbox.xml`, `manifest.json` and tagged WAVs.
+
+3. Optional desktop app:
+
+```bash
+python cli.py gui
+```
+
+4. Optional Whisper markers:
+
+```bash
+python -m pip install openai-whisper
+python cli.py generate-markers my-stems --whisper-model base
+```
+
+Result: `<song folder>/<song folder>_vocal_song_labels.txt`. Analysis uses these markers as its bar grid on the next run.
+
+## Portable Windows build
+
+From a normal PowerShell prompt in the repository:
+
+```powershell
+.\build_portable.ps1
+```
+
+The script installs dependencies and PyInstaller, runs the full test suite, and stops if tests fail. Result: `dist\CamelotMashupEngine\CamelotMashupEngine.exe`, `dist\CamelotMashupCLI\CamelotMashupCLI.exe` and `dist\CamelotMashupEngine-win64.zip`.
+
+## Configuration
+
+Run `python cli.py config show` to see the active options and the config file path. Set persistent defaults with `python cli.py config set KEY VALUE`. See [CONFIGURATION.md](CONFIGURATION.md) for every key. The config path can be moved with the `CAMELOT_MASHUP_CONFIG` environment variable. CLI flags override config values.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `python` is not recognized | Install Python 3.10+ and tick "Add to PATH", or use `py -3.11` on Windows |
+| `python cli.py doctor` shows `[FAIL]` for a module | Run `python -m pip install -r requirements.txt` in the active environment |
+| Tkinter app does not open | On Linux install `python3-tk`; on other systems use the CLI |
+| `error: stems root not found` | Check the path passed to `analyze` or `score` |
+| `error: no song folders found` | Each song folder needs `vocals` plus `drums`/`bass`/`other` or `no_vocals` |
+| `error: no compatible vocal/instrumental pairs found` | Keys or tempos are incompatible; raise `--max-stretch-pct` or add a closer pair |
+| Song shows `DRIFT` | The grid drifts from a constant tempo. Check `grid_residual_median_ms` and `grid_residual_max_ms`; raise the drift thresholds only if you accept the sync error |
+| Song is at double or half tempo | Adjust `halftime_min_bpm` or `halftime_acf_ratio`, or supply ID3/folder BPM tags |
+| `error: invalid JSON in config file` | Fix the file printed in the error, or run `python cli.py config reset` |
+| `error: render file not found` | Pass an existing WAV to `zero-export`; `score --render-dir` writes them |
+| `error: analysis JSON has no bpm field` | Run `analyze --write-sidecars` and pass that sidecar, or pass `--bpm` |
+| `error: openai-whisper is not installed` | `python -m pip install openai-whisper`, or skip `generate-markers` |
+| `ModuleNotFoundError: No module named 'demucs'` | Demucs is optional and separate from the core requirements; install it in its own environment |
+
+For anything not listed, run the failing command with `CAMELOT_DEBUG=1` to print the Python traceback. On Windows PowerShell use `$env:CAMELOT_DEBUG = "1"` first.

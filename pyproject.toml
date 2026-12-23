@@ -25,6 +25,8 @@ camelot-mashup-zero = "zero_export:_main"
 [tool.setuptools]
 py-modules = [
     "cli",
+    "config",
+    "doctor",
     "camelot_mashup",
     "arrangement",
     "bar_grid",

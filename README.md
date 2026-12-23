@@ -1,82 +1,121 @@
 # Camelot Mashup Engine
 
-Combines a vocal stem with a separate instrumental by Camelot key and tempo compatibility. It detects BPM, key, beat grid and vocal phrases, places vocal phrases on the instrumental's beat grid, renders the mix, and exports Drift DJ Zero libraries.
+Camelot Mashup Engine combines an acapella or vocal stem with a separate instrumental stem by musical key and tempo compatibility. It detects BPM, key, beat grid and vocal phrases, places each vocal phrase on the instrumental's beat grid, renders the mix, and exports Drift DJ Zero libraries.
+
+It works as a desktop app, a command line tool, or a Python library.
+
+## What it does
+
+- Analyzes songs with Demucs stems (`vocals`, `drums`, `bass`, `other`) or `no_vocals` mixes.
+- Detects tempo from the drum stem, checks fast estimates for half-time, and fits the reported BPM to the downbeat grid.
+- Detects key from harmonic chroma profiles blended with 24 constant sine-wave triad probes (12 major, 12 minor). Reports the best major key, best minor key, top triads and a triad-only key.
+- Extracts a bar-1 downbeat grid with kick, snare and chord-change phase scoring, and flags grids that drift from a constant tempo.
+- Scores vocal and instrumental pairs by Camelot compatibility and tempo stretch.
+- Places vocal phrases with pickup preservation, snaps to the target 16th grid, and matches bar-chord progressions within a search window.
+- Renders clean mixes and five tape variants, with optional bar-by-bar time warping and vocal-triggered spectral ducking.
+- Exports Drift DJ Zero packages: 44.1 kHz stereo WAV with ID3 tags, `zero.db`, `rekordbox.xml` and `manifest.json`.
+- Includes a Tkinter desktop app, CLI, configuration file and environment diagnostics.
 
 ## Requirements
 
 - Python 3.10 or newer
-- One folder per song with Demucs stems:
+- `numpy`, `scipy`, `librosa`, `soundfile`, `mutagen` (installed with `requirements.txt`)
+- Optional: `openai-whisper` for `generate-markers`
+- Optional: `demucs` to split full songs into stems (use a separate environment if you use CUDA)
+- Optional: `ffmpeg` on `PATH` for other audio tools; the Python pipeline does not need it for normal analysis and export
 
-```
-<root>/<Artist - Title>/
-    vocals.wav  drums.wav  bass.wav  other.wav
-```
+See [docs/INSTALL.md](docs/INSTALL.md) for step-by-step onboarding on Windows, macOS and Linux.
 
-`no_vocals.wav` works in place of `drums.wav` + `bass.wav` + `other.wav`. Any format `librosa` can load works (WAV, MP3, FLAC).
-- Optional: `openai-whisper` for `generate-markers`.
-- Optional: `mutagen` for reading and writing ID3 `TBPM` / `TKEY` tags (included in `requirements.txt`).
+## Quick start
 
-## Install
+### 1. Install
 
 ```bash
 git clone https://github.com/pinklightultra/camelot-mashup-engine.git
 cd camelot-mashup-engine
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
 python -m pip install -r requirements.txt
+python cli.py doctor
 ```
 
-Install the console entry points (optional):
+`doctor` checks required packages, optional tools and the config file. Fix any `[FAIL]` lines before continuing.
+
+### 2. Prepare stems
+
+Create one folder per song. A folder needs `vocals.wav` and either `other.wav` (plus `drums.wav` and `bass.wav`) or `no_vocals.wav`:
+
+```
+my-stems/
+  Artist A - Song One/
+    vocals.wav  drums.wav  bass.wav  other.wav
+  Artist B - Song Two/
+    vocals.wav  drums.wav  bass.wav  other.wav
+```
+
+If you start from full songs, split them with Demucs. Point `analyze` at the Demucs output folder that contains one subfolder per track:
 
 ```bash
-python -m pip install -e .
+python -m demucs -n htdemucs -o stems_root song.mp3
+# Demucs writes stems_root/htdemucs/song/{vocals,drums,bass,other}.wav
+python cli.py analyze stems_root/htdemucs --no-db --write-sidecars
 ```
 
-`camelot-mashup` then runs `cli.py`, `camelot-mashup-gui` runs `app.py`, and `camelot-mashup-zero` runs `zero_export.py`.
+### 3. Analyze and render
 
-## Quick start
+```bash
+python cli.py analyze my-stems --no-db --write-sidecars
 
-### Desktop app
+python cli.py score my-stems \
+  --no-db --max-stretch-pct 25 --top 5 \
+  --render-dir out/renders --variant warm_cassette \
+  --zero-export-dir out/zero_export
+```
 
-Run:
+Results:
+
+- `out/renders/*.wav`: rendered Tape16 mixes for the top pairs.
+- `out/zero_export/`: `zero.db`, `rekordbox.xml`, `manifest.json` and 44.1 kHz WAVs with ID3 tags.
+- Add `--out out/scores.csv` to save the full score table.
+
+### 4. Desktop app
 
 ```bash
 python app.py
 ```
 
-1. Click **Browse…** next to Stems folder and select the folder that holds one subfolder per song. Click **Analyze**. The song list fills with BPM, key and source columns.
-2. Pick a vocal song and an instrumental song from the drop-downs.
-3. Set Max stretch %, Duck dB, Stem mode, No bar warp, Tape variant, and whether to export a Drift DJ Zero package.
-4. Click **Render mashup**. Progress and results print in the log panel.
+1. Click **Browse** next to Stems folder and pick the folder that contains one subfolder per song. Click **Analyze**.
+2. Select a vocal song and an instrumental song.
+3. Set max stretch %, duck dB, stem mode, bar warp and tape variant.
+4. Click **Render mashup**. Errors appear in a dialog and the log panel.
 
-### CLI
-
-`cli.py` wraps every command. After `pip install -e .` the same commands work as `camelot-mashup`.
+### 5. Install as commands (optional)
 
 ```bash
-# Analyze stems (write .analysis.json sidecars for reuse)
-python cli.py analyze <stems-root> --no-db --write-sidecars
-
-# Score compatible pairs and render mixes
-python cli.py score <stems-root> \
-  --max-stretch-pct 25 --no-db --no-warp \
-  --render-dir out --variant warm_cassette --top 10 \
-  --zero-export-dir out/zero_export
-
-# Export one existing render for Drift DJ Zero
-python cli.py zero-export --render mix.wav --analysis inst.analysis.json \
-  --outdir out/zero_export --title "A x B" --artist "A x B"
-
-# Generate Whisper bar and VOX markers (needs openai-whisper)
-python cli.py generate-markers <stems-root> --whisper-model base
-
-# Launch the desktop app
-python cli.py gui
+python -m pip install -e .
+camelot-mashup analyze my-stems --no-db
+camelot-mashup-gui
 ```
 
-`python cli.py <command> --help` prints the options for that command. [docs/CLI.md](docs/CLI.md) lists every flag and example.
+## CLI overview
+
+| Command | Purpose |
+|---|---|
+| `analyze <root>` | Detect BPM, key, downbeat grid and vocal segments. `--write-sidecars` saves `<folder>.analysis.json` |
+| `score <root>` | Rank compatible vocal and instrumental pairs, render mixes, export CSV and Zero packages |
+| `zero-export` | Export one rendered WAV as a Drift DJ Zero package |
+| `generate-markers <root>` | Transcribe vocal stems with Whisper and write marker files |
+| `config show\|get\|set\|reset` | Read and change persistent options |
+| `doctor` | Check Python packages, optional tools and the config file |
+| `gui` | Launch the desktop app |
+| `version` | Print the version |
+
+`python cli.py <command> --help` lists options. [docs/CLI.md](docs/CLI.md) has the full reference, including exit codes.
 
 ## Stems layout
 
-Each song is a folder named `Artist - Title`:
+Each song folder is named `Artist - Title`:
 
 ```
 <stems-root>/
@@ -86,41 +125,71 @@ Each song is a folder named `Artist - Title`:
     vocals.wav  drums.wav  bass.wav  other.wav
 ```
 
-A song folder needs `vocals` plus either `no_vocals` or `other`. `--stem-mode` selects which stems form the backing:
+A song needs `vocals` plus either `no_vocals` or `other`. Any format librosa reads works (WAV, MP3, FLAC and others). `--stem-mode` selects the backing:
 
 | Mode | Backing |
 |---|---|
-| `vocal_on_inst` (default) | instrumental song's `drums` + `bass` + `other` |
-| `vocal_plus_drums` | instrumental's `bass` + `other`, plus warped drums from the vocal song |
-| `drum_swap` | instrumental's `bass` + `other` + its own vocal, plus warped drums from the vocal song |
-| `auto` | falls back to `vocal_on_inst` |
+| `vocal_on_inst` (default) | Instrumental `drums` + `bass` + `other` |
+| `vocal_plus_drums` | Instrumental `bass` + `other`, plus warped drums from the vocal song |
+| `drum_swap` | Instrumental `bass` + `other` + its own vocal, plus warped drums from the vocal song |
+| `auto` | Falls back to `vocal_on_inst` |
 
 ## How analysis works
 
 BPM and key come from the first available source:
 
 1. MusicBrainz / AcousticBrainz, when `--no-db` is not set and artist/title match.
-2. ID3 `TBPM` and `TKEY` on the stem files. `TKEY` accepts Camelot codes (`6A`) or musical names (`Gm`, `F#m`, `Abmin`).
-3. Folder-name tags: `[152 BPM]` and `[G#m 1A]`.
-4. Drum-stem tempo detection, fitted to the downbeat grid, and harmonic key estimation from the `other` and `bass` stems. Constant sine-wave probes for all 12 major and 12 minor triads score 1.5 s blocks of the harmonic chroma; the sine-triad key scores are z-scored and blended at 20% with the chroma profile correlations (80%). When the blended top two are a relative major/minor pair, the triad key resolves them if it picks one of the pair. The analysis also stores the pure triad result (`triad_key`), the best major and minor scale candidates (`key_major`, `key_minor`), the top triads (`major_triads`, `minor_triads`) and `key_candidates`. The vocal-stem pyin histogram plus chroma cross-vote is the fallback when harmonic confidence is low.
+2. ID3 `TBPM` and `TKEY` on the stem files. `TKEY` accepts Camelot codes (`6A`) or names (`Gm`, `F#m`, `Abmin`).
+3. Folder-name tags such as `[152 BPM]` and `[G#m 1A]`.
+4. Audio analysis:
+   - **Tempo**: `drum_tempo` tracks beats on the drum stem and folds to 70-180 BPM. Estimates at or above 135 BPM are halved when two-beat onset autocorrelation is below 70% of one-beat autocorrelation (slow ballads tracked at double tempo). `analyze_song` reports `grid_bpm`, the constant tempo fitted to the downbeat times.
+   - **Key**: harmonic chroma profile correlations from `other` and `bass` are blended with sine-wave triad key scores (`key_triad_weight`, default 0.2). Constant sine waves are rendered for all 12 major and 12 minor triads, converted to chroma templates, and matched against 1.5 s harmonic blocks. This yields `major_triads`, `minor_triads`, `key_major`, `key_minor` and `triad_key`. If the blended top two are a relative major/minor pair, the triad key resolves them. The vocal pyin histogram plus chroma cross-vote is the fallback when harmonic confidence is low.
 
 Beat grid:
 
 - `*_vocal_song_labels.txt` markers win when present.
-- Otherwise the grid comes from the drum stem: beat tracking plus kick/snare/chord-flux scoring for the downbeat phase. `extract_beat_grid` uses the drum tempo as its hint when none is passed.
-- Fast tempo estimates (135 BPM or above) are checked for half-time. If the two-beat onset autocorrelation is below 0.70 of the one-beat value, the tempo is halved (for example a 76 BPM ballad tracked at 152 BPM). For hints below 90 BPM the beat tracker runs at double tempo, decimates the beats and keeps the parity with the stronger downbeat phase score.
-- `bpm` in the analysis matches `grid_bpm`, the constant tempo fitted to the downbeat times. `grid_residual_median_ms` and `grid_residual_max_ms` report how far the downbeats drift from that constant grid. `grid_drift_warning` is true when the median residual exceeds 30 ms or the maximum exceeds 250 ms; `cli.py analyze` prints `DRIFT` for those songs and the Zero manifest stores the same flag.
+- Otherwise `extract_beat_grid` uses beat tracking plus kick, snare and chord-flux scoring for the downbeat phase. For hints below 90 BPM it tracks at double tempo, decimates the beats and keeps the parity with the stronger downbeat phase score.
+- `bpm` in the analysis matches `grid_bpm`. `grid_residual_median_ms` and `grid_residual_max_ms` report drift from that constant grid. `grid_drift_warning` is true when the median exceeds 30 ms or the maximum exceeds 250 ms. `analyze` and zero-export print `DRIFT` for those songs, and the Zero manifest stores the flag.
 
 Vocal segments use RMS activity first, with pyin voiced frames as a fallback when RMS finds nothing.
 
 ## Placement, mix and scoring
 
-- Each vocal phrase keeps its pickup offset relative to its source downbeat, snaps to the target 16th-note grid, and searches ±`search_bars` target bars for the best transposed bar-chord match.
+- Each vocal phrase keeps its pickup offset relative to its source downbeat, snaps to the target 16th-note grid, and searches a window of target bars for the best transposed bar-chord match.
 - The vocal is pitch-shifted by the plan's `shift_semitones`.
 - `--no-warp` disables bar-by-bar time stretching. Large stretches with warp can add audible artefacts.
 - Ducking attenuates only the melodic `other` stem in 300-3500 Hz while the vocal is active. The vocal gets a 115 Hz zero-phase high-pass and is gain-matched to about +3 dB over the backing in active regions.
-- Total score is 0-100: harmonic (chroma, key clarity, roughness), rhythm (phase consistency, stretch), spectral (mask overlap, loudness balance, dynamic range). Output includes `chord_prog_sim`, `placement_mode`, `backing_mode`, `voc_minus_inst_dB`.
+- Total score is 0-100: harmonic (chroma, key clarity, roughness), rhythm (phase consistency, stretch), spectral (mask overlap, loudness balance, dynamic range). Output includes `chord_prog_sim`, `placement_mode`, `backing_mode` and `voc_minus_inst_dB`.
 - Tape variants (`warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`) are DSP approximations.
+
+## Configuration
+
+Persistent options live in JSON at `~/.camelot_mashup/config.json`, or at the path in `CAMELOT_MASHUP_CONFIG`. Missing files use the defaults. CLI flags override config values.
+
+```bash
+python cli.py config show
+python cli.py config set key_triad_weight 0.2
+python cli.py config set grid_drift_warn_median_ms 40
+python cli.py config get key_triad_weight
+python cli.py config reset
+```
+
+| Key | Default | Purpose |
+|---|---|---|
+| `key_triad_weight` | `0.2` | Triad share in the blended key (0 = chroma only, 1 = triad only) |
+| `resolve_relative_triad` | `true` | Use the triad key to break relative major/minor ties |
+| `halftime_min_bpm` | `135` | Check tempo estimates at or above this for half-time |
+| `halftime_acf_ratio` | `0.7` | Halve when two-beat / one-beat onset autocorrelation is below this |
+| `grid_drift_warn_median_ms` | `30` | Median residual threshold for `grid_drift_warning` |
+| `grid_drift_warn_max_ms` | `250` | Max residual threshold for `grid_drift_warning` |
+| `max_stretch_pct` | `6.0` | Default `--max-stretch-pct` for `score` |
+| `duck_db` | `2.8` | Default `--duck-db` for `score` |
+| `default_variant` | `warm_cassette` | Default `--variant` for `score` |
+| `zero_device_music_dir` | `/media/usb0/ZeroMashups` | Default device path stored in `zero.db` |
+| `zero_playlist` | `Zero Mashups` | Default playlist name |
+| `whisper_model` | `base` | Default Whisper model for `generate-markers` |
+
+Invalid keys, out-of-range values and broken JSON fail with a clear error and exit code 2. `doctor` reports config problems. [docs/CONFIGURATION.md](docs/CONFIGURATION.md) has details and examples.
 
 ## Drift DJ Zero export
 
@@ -129,11 +198,36 @@ Vocal segments use RMS activity first, with pyin voiced frames as a fallback whe
 - `<name>.wav`: 44.1 kHz stereo PCM_16 with ID3 `TBPM`, `TKEY`, `TIT2`, `TPE1`, `TALB`, `TCON`, `TDRC`, `COMM`.
 - `zero.db`: SQLite library using the SDK schema: song, audio, catalog, performance, curation, cuepoints, playlist, link tables, `Menu_Query`.
 - `rekordbox.xml`: Rekordbox-style XML with `TRACK`, `TEMPO`, `POSITION_MARK` cuepoints and a playlist.
-- `manifest.json`: BPM, key enum, grid start sample, cuepoints, checksum, device path.
+- `manifest.json`: BPM, key enum, grid start sample, residuals, `grid_drift_warning`, cuepoints, checksum, device path.
 
-BPM and key precedence: explicit flags, then ID3 `TBPM` / `TKEY`, then downbeat linear fit and analysis key. `grid_residual_median_ms` and `grid_residual_max_ms` in the manifest show how well the detected downbeats match the constant-BPM grid. Large residuals mean beat sync will drift.
+BPM and key precedence: explicit flags, then ID3 `TBPM` / `TKEY`, then the downbeat linear fit and analysis key. [docs/ZERO_EXPORT.md](docs/ZERO_EXPORT.md) lists the SDK field mapping and device install steps.
 
-[docs/ZERO_EXPORT.md](docs/ZERO_EXPORT.md) lists the SDK field mapping and device install steps.
+## Testing
+
+Run everything:
+
+```bash
+python run_tests.py
+```
+
+or:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The suite has four layers:
+
+| File | Role |
+|---|---|
+| `tests/test_config.py`, `test_doctor.py` | Configuration persistence, validation and environment checks |
+| `tests/test_integration.py` | End-to-end CLI runs: analyze, score, render, CSV, Zero export, config, doctor and error paths |
+| `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
+| `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
+
+Tests use synthetic audio and temporary folders. `run_tests.py` points `CAMELOT_MASHUP_CONFIG` at a temporary path so your personal config cannot change test results.
+
+[docs/BENCHMARK.md](docs/BENCHMARK.md) records the double-blind BPM and key tests on the Juesswork acapella control set, including 9 hip-hop and 10 non-hip-hop tracks.
 
 ## Portable build
 
@@ -147,49 +241,41 @@ The script installs requirements and PyInstaller, runs the test suite (the build
 - `dist\CamelotMashupCLI\CamelotMashupCLI.exe`: CLI
 - `dist\CamelotMashupEngine-win64.zip`: both folders
 
-GitHub Actions runs the test suite and builds the Windows zip on push and pull requests via `.github/workflows/build-windows.yml`. Launch manual runs from the Actions tab.
-
-## Tests
-
-Run all tests:
-
-```bash
-python run_tests.py
-```
-
-or:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-The suite covers drum tempo, vocal key, marker parsing, pairing rules, scoring, chord-locked placement, spectral ducking, tape renders, word alignment, Zero export format, ID3 handling, beat-grid math, `zero.db` schema, and Rekordbox XML.
-
-[docs/BENCHMARK.md](docs/BENCHMARK.md) records the double-blind BPM and key test on the Juesswork acapella control set.
+GitHub Actions runs the tests and builds the Windows zip on push and pull requests via `.github/workflows/build-windows.yml`.
 
 ## Project layout
 
 | Path | Content |
 |---|---|
-| `cli.py` | Unified command line interface |
+| `cli.py` | Unified command line interface, config and doctor dispatch, error handling |
+| `config.py` | JSON user configuration, defaults, validation |
+| `doctor.py` | Environment checks used by `doctor` |
 | `app.py` | Tkinter desktop app |
 | `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
 | `arrangement.py` | Chord-locked vocal placement and backing/duck assembly |
-| `bar_grid.py` | Beat/downbeat extraction, bar-chord matrix, bar-by-bar warp |
+| `bar_grid.py` | Beat and downbeat extraction, bar-chord matrix, bar-by-bar warp |
 | `mix_dsp.py` | Vocal HPF, presence-band ducking, reference mastering |
 | `word_alignment.py` | 16th-grid word alignment, taper/slice, metrics |
 | `zero_export.py` | Drift DJ Zero export (WAV + ID3, `zero.db`, Rekordbox XML) |
 | `whisper_bar_grid.py` | Whisper transcription to bar grid and VOX markers |
-| `docs/` | CLI reference, Zero export notes, CI workflow template |
-| `tests/` | Unit and integration tests |
+| `docs/` | Install guide, config reference, CLI reference, Zero export notes, benchmark |
+| `tests/` | Unit, integration and regression tests |
 
 ## Limits
 
-- Scoring curves are calibrated to the original notes, not bit-identical.
+- Scoring curves are calibrated to notes, not bit-identical to any original tool.
 - Tape variants are approximations.
 - `word_alignment.py` expects downbeat (bar start) times. Pass `beats[::4]` when you only have a beat grid.
-- Beat tracking can drift on live drums. Check `grid_residual_*` in the Zero manifest.
-- The Zero export follows the public SDK and has not been tested on physical hardware. The default `/media/usb0/ZeroMashups` device path is configurable.
+- Beat tracking can drift on live drums or heavily edited tracks. Check `grid_drift_warning` and `grid_residual_*` in the sidecar and Zero manifest.
+- Slow ballads are sensitive to the half-time threshold; adjust `halftime_min_bpm` or `halftime_acf_ratio` if a track is reported at double or half tempo.
+- Key detection is strongest on harmonic stems. Vocal-only input scored lower in the control tests; see [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- The Zero export follows the public SDK and has not been tested on physical hardware.
+
+## Contributing
+
+- Read [AGENT_GUIDE.md](AGENT_GUIDE.md) before making changes.
+- Keep docs in the house style: no em dashes, direct prose, step followed by result.
+- Run `python run_tests.py` before opening a pull request. Add a regression or integration test for every behaviour change.
 
 ## License
 

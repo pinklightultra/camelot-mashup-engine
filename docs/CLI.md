@@ -2,7 +2,9 @@
 
 `cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
 
-Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `gui`, `version`.
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `config`, `doctor`, `gui`, `version`.
+
+Defaults shown in the tables below come from `config` when a user config file exists. See [CONFIGURATION.md](CONFIGURATION.md). CLI flags always override config values.
 
 ## analyze
 
@@ -99,6 +101,34 @@ python cli.py generate-markers <stems-root> --whisper-model base --overwrite
 | `--whisper-model NAME` | `base` | `tiny`, `base`, or `small` |
 | `--overwrite` | off | Replace existing marker files |
 
+## config
+
+Show, read, change or remove persistent user options. The file defaults to `~/.camelot_mashup/config.json` and moves when `CAMELOT_MASHUP_CONFIG` is set.
+
+```bash
+python cli.py config show
+python cli.py config get key_triad_weight
+python cli.py config set default_variant vintage_reel
+python cli.py config reset
+```
+
+| Subcommand | Meaning |
+|---|---|
+| `show` | Print the config file path and active JSON |
+| `get KEY` | Print one value |
+| `set KEY VALUE` | Validate, save atomically and print the stored value |
+| `reset` | Delete the config file and return to defaults |
+
+## doctor
+
+Check the Python version, required modules (`numpy`, `scipy`, `librosa`, `soundfile`, `mutagen`), optional tools (`whisper`, `demucs`, `ffmpeg`) and the config file.
+
+```bash
+python cli.py doctor
+```
+
+Required failures print `[FAIL]` and exit `1`. Optional gaps print `[WARN]` and do not fail the check.
+
 ## gui
 
 Launch the Tkinter desktop app.
@@ -120,7 +150,8 @@ Prints the CLI version (`1.0.0` in this release).
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | No arguments supplied |
-| `2` | Unknown command |
+| `1` | Runtime failure: no songs found, no compatible pairs, one or more songs failed, required `doctor` check failed |
+| `2` | Usage or input error: unknown command, invalid option, missing path, invalid config, bad Zero export input |
+| `130` | Interrupted with Ctrl+C |
 
-Subcommand parse errors exit with `2` from `argparse`.
+Subcommand parse errors exit with `2` from `argparse`. Per-song analysis failures print `ERROR <song>: <reason>`, continue with the remaining songs and make `analyze` exit `1`. Set `CAMELOT_DEBUG=1` to print a Python traceback for unexpected errors.

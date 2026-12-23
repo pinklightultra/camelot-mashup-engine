@@ -33,7 +33,10 @@ import csv
 import json
 import math
 import re
+import sys
 from functools import lru_cache
+
+import config as cfgmod
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -44,10 +47,10 @@ SR = 22050
 HOP = 512
 # Weight of the sine-wave triad key score in the blended harmonic key vote.
 # 0.0 = chroma profile correlations only, 1.0 = sine-triad probes only.
-KEY_TRIAD_WEIGHT = 0.2
+KEY_TRIAD_WEIGHT = float(cfgmod.DEFAULTS["key_triad_weight"])
 # Drift thresholds for the constant-tempo downbeat fit (milliseconds).
-GRID_DRIFT_WARN_MEDIAN_MS = 30.0
-GRID_DRIFT_WARN_MAX_MS = 250.0
+GRID_DRIFT_WARN_MEDIAN_MS = float(cfgmod.DEFAULTS["grid_drift_warn_median_ms"])
+GRID_DRIFT_WARN_MAX_MS = float(cfgmod.DEFAULTS["grid_drift_warn_max_ms"])
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 KS_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -343,8 +346,8 @@ def db_lookup(artist: str, title: str, duration: float):
 
 
 # ---------------------------------------------------------------- tempo
-HALFTIME_MIN_BPM = 135.0
-HALFTIME_ACF_RATIO = 0.70
+HALFTIME_MIN_BPM = float(cfgmod.DEFAULTS["halftime_min_bpm"])
+HALFTIME_ACF_RATIO = float(cfgmod.DEFAULTS["halftime_acf_ratio"])
 
 
 def _acf_ratio_2beat(y, sr: int, bpm: float):
@@ -377,9 +380,11 @@ def _acf_ratio_2beat(y, sr: int, bpm: float):
 
 def apply_halftime_correction(y, sr: int, bpm: float) -> float:
     """Halve fast estimates on slow ballads whose subdivision dominates."""
-    if bpm >= HALFTIME_MIN_BPM and bpm / 2.0 >= 65.0:
+    min_bpm = float(cfgmod.get("halftime_min_bpm"))
+    ratio_limit = float(cfgmod.get("halftime_acf_ratio"))
+    if bpm >= min_bpm and bpm / 2.0 >= 65.0:
         ratio = _acf_ratio_2beat(y, sr, bpm)
-        if ratio is not None and ratio < HALFTIME_ACF_RATIO:
+        if ratio is not None and ratio < ratio_limit:
             return float(bpm) / 2.0
     return float(bpm)
 
@@ -444,6 +449,8 @@ def drum_tempo(y: np.ndarray, sr: int = SR):
     # Half-time correction for slow ballads tracked at double tempo.
     try:
         bpm = apply_halftime_correction(y, sr, bpm)
+    except cfgmod.ConfigError:
+        raise
     except Exception:
         pass
     while bpm < 70:
@@ -585,8 +592,8 @@ def grid_bpm_stats(downbeats):
 
 def grid_drift_warning(median_ms, max_ms) -> bool:
     """True when the downbeats depart from the fitted constant-tempo grid."""
-    return bool(float(median_ms or 0.0) > GRID_DRIFT_WARN_MEDIAN_MS or
-                float(max_ms or 0.0) > GRID_DRIFT_WARN_MAX_MS)
+    return bool(float(median_ms or 0.0) > float(cfgmod.get("grid_drift_warn_median_ms")) or
+                float(max_ms or 0.0) > float(cfgmod.get("grid_drift_warn_max_ms")))
 
 
 def chroma_correlations(y: np.ndarray, sr: int = SR) -> dict:
@@ -745,7 +752,8 @@ def _zscore_dict(d: dict) -> dict:
 
 
 def blend_key_scores(harmonic_scores: dict, triad_info: dict | None,
-                     triad_weight: float = 0.2, resolve_relative: bool = True) -> str | None:
+                     triad_weight: float | None = None,
+                     resolve_relative: bool | None = None) -> str | None:
     """Blend z-scored harmonic chroma correlations with sine-triad key scores.
 
     If the blended top two are a relative major/minor pair (same Camelot
@@ -755,6 +763,10 @@ def blend_key_scores(harmonic_scores: dict, triad_info: dict | None,
     """
     if not harmonic_scores:
         return None
+    if triad_weight is None:
+        triad_weight = float(cfgmod.get("key_triad_weight"))
+    if resolve_relative is None:
+        resolve_relative = bool(cfgmod.get("resolve_relative_triad"))
     if not triad_info or not triad_info.get("key_scores"):
         return max(harmonic_scores, key=harmonic_scores.get)
     zh = _zscore_dict(harmonic_scores)
@@ -877,7 +889,8 @@ def bar_chroma_for(song: dict, sr: int = SR):
 
 # ---------------------------------------------------------------- analysis
 def analyze_song(song: dict, use_db: bool = True, sr: int = SR,
-                 triad_weight: float = KEY_TRIAD_WEIGHT) -> dict:
+                 triad_weight: float | None = None,
+                 resolve_relative: bool | None = None) -> dict:
     stems = song["stems"]
     y_voc = load_audio(stems["vocals"], sr)
     duration = len(y_voc) / sr
@@ -954,7 +967,8 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR,
             harm_scores = {c: (v + 0.1 * bass_corrs.get(c, v)) / 1.1 for c, v in harm_corrs.items()}
         harm_top_corr = max(harm_corrs.values()) if harm_corrs else -1.0
         if harmonic_combined and harm_top_corr >= 0.45:
-            blended = blend_key_scores(harm_scores, triad_info, triad_weight=triad_weight)
+            blended = blend_key_scores(harm_scores, triad_info, triad_weight=triad_weight,
+                                       resolve_relative=resolve_relative)
             if blended:
                 key, key_source = blended, "SINE_TRIAD+HARMONIC"
             else:
@@ -1371,20 +1385,44 @@ def render_tape(mix: np.ndarray, sr: int, variant: str) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- CLI
+STEMS_HELP = ("Expected one folder per song containing vocals.wav plus drums.wav, bass.wav "
+              "and other.wav (or no_vocals.wav), or a single song folder with those stems.")
+
+
+def _validate_stems_root(root: Path):
+    if not root.exists():
+        return f"stems root not found: {root}"
+    if not root.is_dir():
+        return f"stems root is not a folder: {root}"
+    return None
+
+
 def cmd_analyze(args):
-    songs = find_songs(Path(args.root))
+    root = Path(args.root)
+    err = _validate_stems_root(root)
+    if err:
+        print(f"error: {err}")
+        print(STEMS_HELP)
+        return 2
+    songs = find_songs(root)
     if not songs:
-        print("no song folders (vocals + no_vocals/other stems) found")
+        print(f"error: no song folders found under {root}")
+        print(STEMS_HELP)
         return 1
+    failed = 0
     for song in songs:
-        a = analyze_song(song, use_db=not args.no_db)
-        if args.write_sidecars:
-            sidecar_path(song).write_text(json.dumps(a, indent=2), encoding="utf-8")
-        print(f'{song["name"]}: bpm={a["bpm"]} ({a["bpm_source"]}) key={a["key"]} '
-              f'({a["key_source"]}) vocal_segments={len(a["vocal_segments"])} '
-              f'downbeats={len(a.get("downbeats") or [])} bars={a.get("beats_per_bar", 4)}'
-              f'{" DRIFT" if a.get("grid_drift_warning") else ""}')
-    return 0
+        try:
+            a = analyze_song(song, use_db=not args.no_db)
+            if args.write_sidecars:
+                sidecar_path(song).write_text(json.dumps(a, indent=2), encoding="utf-8")
+            print(f'{song["name"]}: bpm={a["bpm"]} ({a["bpm_source"]}) key={a["key"]} '
+                  f'({a["key_source"]}) vocal_segments={len(a["vocal_segments"])} '
+                  f'downbeats={len(a.get("downbeats") or [])} bars={a.get("beats_per_bar", 4)}'
+                  f'{" DRIFT" if a.get("grid_drift_warning") else ""}')
+        except Exception as e:
+            failed += 1
+            print(f'ERROR {song["name"]}: {e}')
+    return 1 if failed else 0
 
 
 def _all_pairs(songs, max_stretch_pct, use_db, write_sidecars, stem_mode, duck_db, use_bar_warp):
@@ -1415,11 +1453,34 @@ def _all_pairs(songs, max_stretch_pct, use_db, write_sidecars, stem_mode, duck_d
 
 def cmd_score(args):
     import soundfile as sf
-    songs = find_songs(Path(args.root))
+    root = Path(args.root)
+    err = _validate_stems_root(root)
+    if err:
+        print(f"error: {err}")
+        print(STEMS_HELP)
+        return 2
+    if args.max_stretch_pct < 0:
+        print("error: --max-stretch-pct must be >= 0")
+        return 2
+    if args.duck_db < 0:
+        print("error: --duck-db must be >= 0")
+        return 2
+    if args.top < 1:
+        print("error: --top must be >= 1")
+        return 2
+    songs = find_songs(root)
+    if not songs:
+        print(f"error: no song folders found under {root}")
+        print(STEMS_HELP)
+        return 1
     stem_mode = "vocal_on_inst" if args.no_duck else args.stem_mode
     duck_db = 0.0 if args.no_duck else args.duck_db
     results = _all_pairs(songs, args.max_stretch_pct, not args.no_db, args.write_sidecars,
                          stem_mode, duck_db, not args.no_warp)
+    if not results:
+        print("error: no compatible vocal/instrumental pairs found; "
+              "check BPM/key or raise --max-stretch-pct")
+        return 1
     fields = ["rank", "code", "vocal", "instrumental", "total", "harmonic", "rhythm", "spectral",
               "chroma_corr", "key_clarity", "diss_rise", "phase_consistency", "stretch",
               "shift_semitones", "key_class", "mask_overlap", "voc_minus_inst_dB", "mix_DR_dB",
@@ -1497,13 +1558,24 @@ def cmd_score(args):
 
 def cmd_generate_markers(args):
     """Generate *_vocal_song_labels.txt marker files for song folders via Whisper."""
-    import whisper as _whisper_mod
     if not _WHISPER_AVAILABLE:
-        print("openai-whisper not installed: pip install openai-whisper")
+        print("error: openai-whisper is not installed; install it with: pip install openai-whisper")
         return 1
-    songs = find_songs(Path(args.root))
+    try:
+        import whisper as _whisper_mod  # noqa: F401
+    except Exception as e:
+        print(f"error: cannot import whisper: {e}")
+        return 1
+    root = Path(args.root)
+    err = _validate_stems_root(root)
+    if err:
+        print(f"error: {err}")
+        print(STEMS_HELP)
+        return 2
+    songs = find_songs(root)
     if not songs:
-        print("no song folders (vocals + no_vocals/other stems) found")
+        print(f"error: no song folders found under {root}")
+        print(STEMS_HELP)
         return 1
     model_name = args.whisper_model
     for song in songs:
@@ -1531,6 +1603,11 @@ def cmd_generate_markers(args):
 
 
 def main(argv=None):
+    try:
+        cfg = cfgmod.load_config()
+    except cfgmod.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     ap = argparse.ArgumentParser(prog="camelot_mashup", description="Camelot mashup engine (recreated + v2).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze", help="detect BPM/key + downbeat grid + vocal markers per song folder")
@@ -1540,31 +1617,32 @@ def main(argv=None):
     a.set_defaults(fn=cmd_analyze)
     g = sub.add_parser("generate-markers", help="generate *_vocal_song_labels.txt via Whisper transcription")
     g.add_argument("root", type=Path)
-    g.add_argument("--whisper-model", default="base", choices=["tiny", "base", "small"],
+    g.add_argument("--whisper-model", default=cfg["whisper_model"], choices=["tiny", "base", "small"],
                    help="Whisper model size (tiny=fastest, base=good balance, small=best)")
     g.add_argument("--overwrite", action="store_true", help="overwrite existing marker files")
     g.set_defaults(fn=cmd_generate_markers)
     s = sub.add_parser("score", help="score compatible vocal x instrumental pairs, optionally render Tape16")
     s.add_argument("root", type=Path)
     s.add_argument("--out", type=Path, default=None, help="scores CSV path")
-    s.add_argument("--max-stretch-pct", type=float, default=6.0)
+    s.add_argument("--max-stretch-pct", type=float, default=cfg["max_stretch_pct"])
     s.add_argument("--no-db", action="store_true")
     s.add_argument("--write-sidecars", action="store_true")
     s.add_argument("--stem-mode", default="vocal_on_inst",
                    choices=list(STEM_MODES),
                    help="stem-swap backing mode (default vocal_on_inst)")
-    s.add_argument("--duck-db", type=float, default=2.8, help="presence-band duck depth on 'other' stem (dB)")
+    s.add_argument("--duck-db", type=float, default=cfg["duck_db"],
+                   help="presence-band duck depth on 'other' stem (dB)")
     s.add_argument("--no-duck", action="store_true", help="disable spectral ducking")
     s.add_argument("--no-warp", action="store_true", help="disable piecewise bar-by-bar warp")
     s.add_argument("--render-dir", type=Path, default=None)
-    s.add_argument("--variant", default="warm_cassette",
+    s.add_argument("--variant", default=cfg["default_variant"],
                    choices=sorted(TAPE_VARIANTS) + ["all"])
     s.add_argument("--top", type=int, default=10)
     s.add_argument("--zero-export-dir", type=Path, default=None,
                    help="also export a Drift DJ Zero package (44.1k stereo WAV + zero.db + rekordbox.xml)")
-    s.add_argument("--zero-device-music-dir", default="/media/usb0/ZeroMashups",
+    s.add_argument("--zero-device-music-dir", default=cfg["zero_device_music_dir"],
                    help="device-side folder where exported WAVs will live (stored in zero.db filepath)")
-    s.add_argument("--zero-playlist", default="Zero Mashups")
+    s.add_argument("--zero-playlist", default=cfg["zero_playlist"])
     s.set_defaults(fn=cmd_score)
     args = ap.parse_args(argv)
     return args.fn(args)

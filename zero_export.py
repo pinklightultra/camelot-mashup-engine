@@ -35,16 +35,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 
+import config as cfgmod
+
 ZERO_SR = 44100
-# Keep in sync with camelot_mashup.GRID_DRIFT_WARN_MEDIAN_MS / _MAX_MS.
-GRID_DRIFT_WARN_MEDIAN_MS = 30.0
-GRID_DRIFT_WARN_MAX_MS = 250.0
+GRID_DRIFT_WARN_MEDIAN_MS = float(cfgmod.DEFAULTS["grid_drift_warn_median_ms"])
+GRID_DRIFT_WARN_MAX_MS = float(cfgmod.DEFAULTS["grid_drift_warn_max_ms"])
 
 # zdj_library_key_t enum order from zero-sdk/src/library/zdj_library.h
 # (value, Chromatic name, Camelot code) -- see zdj_library_key_match.
@@ -462,8 +464,8 @@ def prepare_zero_entry(
         "grid_residual_median_ms": grid["grid_residual_median_ms"],
         "grid_residual_max_ms": grid["grid_residual_max_ms"],
         "grid_drift_warning": bool(
-            float(grid.get("grid_residual_median_ms") or 0.0) > GRID_DRIFT_WARN_MEDIAN_MS or
-            float(grid.get("grid_residual_max_ms") or 0.0) > GRID_DRIFT_WARN_MAX_MS),
+            float(grid.get("grid_residual_median_ms") or 0.0) > float(cfgmod.get("grid_drift_warn_median_ms")) or
+            float(grid.get("grid_residual_max_ms") or 0.0) > float(cfgmod.get("grid_drift_warn_max_ms"))),
         "length_in_samples": audio["length_in_samples"],
         "duration_sec": audio["duration_sec"],
         "sample_rate": audio["sample_rate"], "channels": audio["channels"],
@@ -515,6 +517,11 @@ def _main(argv=None):
     import argparse
     import soundfile as sf
 
+    try:
+        cfg = cfgmod.load_config()
+    except cfgmod.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     ap = argparse.ArgumentParser(description="Export a Camelot mashup render for Drift DJ Zero")
     ap.add_argument("--render", required=True, type=Path, help="rendered mix WAV (any sr)")
     ap.add_argument("--analysis", required=True, type=Path, help="instrumental analysis sidecar JSON")
@@ -528,34 +535,64 @@ def _main(argv=None):
     ap.add_argument("--bpm", type=float, default=None, help="override bpm")
     ap.add_argument("--id3-source", default=None,
                     help="optional track file to read TBPM/TKEY ID3 tags from (overrides analysis bpm/key)")
-    ap.add_argument("--device-music-dir", default="/media/usb0/ZeroMashups",
+    ap.add_argument("--device-music-dir", default=cfg["zero_device_music_dir"],
                     help="path on the Zero where the audio file will live (USB default)")
-    ap.add_argument("--playlist", default="Zero Mashups")
+    ap.add_argument("--playlist", default=cfg["zero_playlist"])
     ap.add_argument("--filename", default=None)
     args = ap.parse_args(argv)
 
-    y, sr = sf.read(str(args.render), dtype="float32")
+    if not args.render.exists() or not args.render.is_file():
+        print(f"error: render file not found: {args.render}", file=sys.stderr)
+        return 2
+    if not args.analysis.exists() or not args.analysis.is_file():
+        print(f"error: analysis file not found: {args.analysis}", file=sys.stderr)
+        return 2
+    try:
+        y, sr = sf.read(str(args.render), dtype="float32")
+    except Exception as e:
+        print(f"error: cannot read render audio {args.render}: {e}", file=sys.stderr)
+        return 2
+    if len(y) == 0:
+        print(f"error: render audio is empty: {args.render}", file=sys.stderr)
+        return 2
     if y.ndim > 1:
         y = y.mean(axis=1)
-    analysis = json.loads(args.analysis.read_text(encoding="utf-8"))
-    if args.id3_source:
-        import camelot_mashup as _cm
-        _b, _k = _cm.read_id3_hints(args.id3_source)
-        if _b:
-            analysis["id3_bpm"] = _b
-        if _k:
-            analysis["id3_key"] = _k
-        if _b and args.bpm is None:
-            args.bpm = _b
-        if _k and args.camelot is None:
-            args.camelot = _k
-    entry = export_for_zero(
-        y, sr, analysis, args.outdir,
-        title=args.title, artist=args.artist, album=args.album,
-        genre=args.genre, year=args.year, camelot=args.camelot,
-        filename=args.filename, device_music_dir=args.device_music_dir,
-        bpm=args.bpm, playlist_name=args.playlist,
-    )
+    try:
+        analysis = json.loads(args.analysis.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"error: cannot read analysis JSON {args.analysis}: {e}", file=sys.stderr)
+        return 2
+    if not isinstance(analysis, dict):
+        print(f"error: analysis JSON must be an object: {args.analysis}", file=sys.stderr)
+        return 2
+    if not (analysis.get("bpm") or analysis.get("id3_bpm")):
+        print(f"error: analysis JSON has no bpm field: {args.analysis}", file=sys.stderr)
+        return 2
+    try:
+        if args.id3_source:
+            import camelot_mashup as _cm
+            _b, _k = _cm.read_id3_hints(args.id3_source)
+            if _b:
+                analysis["id3_bpm"] = _b
+            if _k:
+                analysis["id3_key"] = _k
+            if _b and args.bpm is None:
+                args.bpm = _b
+            if _k and args.camelot is None:
+                args.camelot = _k
+        entry = export_for_zero(
+            y, sr, analysis, args.outdir,
+            title=args.title, artist=args.artist, album=args.album,
+            genre=args.genre, year=args.year, camelot=args.camelot,
+            filename=args.filename, device_music_dir=args.device_music_dir,
+            bpm=args.bpm, playlist_name=args.playlist,
+        )
+    except cfgmod.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:
+        print(f"error: zero export failed: {e}", file=sys.stderr)
+        return 1
     print(json.dumps(entry, indent=2))
     return 0
 
