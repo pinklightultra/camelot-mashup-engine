@@ -90,8 +90,13 @@ class TestIntegration(unittest.TestCase):
             self.assertIn(col, header)
         wavs = list(render_dir.glob("*.wav"))
         self.assertGreaterEqual(len(wavs), 1)
+        self.assertTrue(all("_SATURATION_warm_cassette" in p.name for p in wavs), [p.name for p in wavs])
         info = sf.info(str(wavs[0]))
         self.assertGreater(info.frames, 5 * info.samplerate)
+        render_manifest = json.loads((render_dir / "render_manifest.json").read_text(encoding="utf-8"))
+        self.assertTrue(render_manifest["files"])
+        self.assertTrue(all(e["post_path"] == "saturation" for e in render_manifest["files"]))
+        self.assertEqual(render_manifest["files"][0]["variant"], "warm_cassette")
 
         for name in ("zero.db", "rekordbox.xml", "manifest.json"):
             self.assertTrue((zero_dir / name).exists(), name)
@@ -109,6 +114,19 @@ class TestIntegration(unittest.TestCase):
             self.assertIn(table, tables)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM Audio_Data_Entity").fetchone()[0], len(entries))
         db.close()
+
+    def test_score_clean_render_is_marked_clean(self):
+        render_dir = self.base / "clean_renders"
+        rc, out, err = run_cli(["score", str(self.root), "--no-db", "--top", "1",
+                                "--render-dir", str(render_dir), "--variant", "clean"])
+        self.assertEqual(rc, 0, out + err)
+        wavs = list(render_dir.glob("*.wav"))
+        self.assertEqual(len(wavs), 1, wavs)
+        self.assertTrue(wavs[0].name.endswith("_CLEAN.wav"), wavs[0].name)
+        self.assertNotIn("SATURATION", wavs[0].name)
+        manifest = json.loads((render_dir / "render_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["files"][0]["post_path"], "clean")
+        self.assertEqual(manifest["files"][0]["variant"], "clean")
 
     def test_zero_export_single_render(self):
         self._write_sidecars()

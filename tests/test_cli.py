@@ -35,7 +35,7 @@ class TestCLI(unittest.TestCase):
         with redirect_stdout(buf):
             rc = cli.main(["--help"])
         self.assertEqual(rc, 0)
-        for c in ("analyze", "score", "zero-export", "generate-markers", "gui"):
+        for c in ("analyze", "score", "zero-export", "generate-markers", "separate", "restore", "gui"):
             self.assertIn(c, buf.getvalue())
 
     def test_analyze_help_delegates(self):

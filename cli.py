@@ -20,6 +20,17 @@ Commands:
       Rekordbox XML.
   generate-markers <root> [--whisper-model tiny|base|small] [--overwrite]
       Transcribe vocal stems with Whisper and write *_vocal_song_labels.txt.
+  separate <input> [--backend audio-separator|demucs] [--output-dir DIR]
+        [--model MODEL] [--preset PRESET] [--model-dir DIR] [--format wav|flac]
+        [--demucs-python PATH]
+      Isolate stems from full songs. audio-separator is the optional default
+      backend; Demucs is also supported. Writes one folder per song with
+      canonical vocals + drums/bass/other or no_vocals stems.
+  restore <root> [--preset denoise|dereverb|...] [--stems vocals,drums,...|all]
+        [--model MODEL --stem STEM] [--output-dir DIR] [--overwrite]
+      Restoration post-isolation path: clean isolated stems with
+      audio-separator restoration models into <root>_RESTORED. This is
+      separate from the saturation path (score --variant, _SATURATION_ files).
   config show | get KEY | set KEY VALUE | reset
       Show, read, change or remove persistent user options.
   doctor
@@ -41,7 +52,8 @@ import traceback
 
 VERSION = "1.0.0"
 ENGINE_COMMANDS = ("analyze", "score", "generate-markers")
-ALL_COMMANDS = ENGINE_COMMANDS + ("zero-export", "gui", "config", "doctor", "version")
+ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "gui",
+                                  "config", "doctor", "version")
 
 
 def usage() -> str:
@@ -116,6 +128,12 @@ def main(argv=None) -> int:
         if cmd in ENGINE_COMMANDS:
             import camelot_mashup
             return camelot_mashup.main([cmd] + rest)
+        if cmd == "separate":
+            import separation
+            return separation.main(rest)
+        if cmd == "restore":
+            import restoration
+            return restoration.main(rest)
         if cmd == "zero-export":
             import zero_export
             return zero_export._main(rest)

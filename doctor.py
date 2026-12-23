@@ -13,6 +13,7 @@ REQUIRED_MODULES = ("numpy", "scipy", "librosa", "soundfile", "mutagen")
 OPTIONAL_MODULES = {
     "whisper": "optional: openai-whisper for generate-markers (pip install openai-whisper)",
     "demucs": "optional: demucs for separating full songs into stems (pip install demucs)",
+    "audio_separator": 'optional: audio-separator for separate/restore (pip install "audio-separator[cpu]")',
 }
 
 

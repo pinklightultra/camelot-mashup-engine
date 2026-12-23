@@ -19,7 +19,12 @@ ENV_CONFIG_PATH = "CAMELOT_MASHUP_CONFIG"
 
 # Keep choices in sync with TAPE_VARIANTS in camelot_mashup.py.
 TAPE_CHOICES = ["warm_cassette", "vintage_reel", "dusty_drifter",
-                "overdriven_crush", "vaporwave_slowdown"]
+                "overdriven_crush", "vaporwave_slowdown", "clean"]
+
+# Keep choices in sync with RESTORATION_PRESETS in restoration.py.
+RESTORATION_CHOICES = ["denoise", "denoise_aggressive", "dereverb",
+                       "dereverb_light", "dereverb_echo", "dereverb_vr"]
+RESTORATION_STEMS = ["vocals", "no_vocals", "drums", "bass", "other"]
 
 SCHEMA = {
     "key_triad_weight": {
@@ -69,6 +74,34 @@ SCHEMA = {
     "whisper_model": {
         "type": "choice", "choices": ["tiny", "base", "small"], "default": "base",
         "help": "Default Whisper model for generate-markers.",
+    },
+    "separation_backend": {
+        "type": "choice", "choices": ["audio-separator", "demucs"], "default": "audio-separator",
+        "help": "Default stem isolation backend for separate.",
+    },
+    "separation_model": {
+        "type": "str", "default": "htdemucs.yaml",
+        "help": "audio-separator model filename (or Demucs model name) used by separate.",
+    },
+    "separation_preset": {
+        "type": "str", "default": "",
+        "help": "Optional audio-separator ensemble preset for separate (empty = use separation_model).",
+    },
+    "separator_model_dir": {
+        "type": "str", "default": "",
+        "help": "Shared audio-separator model cache folder (empty = audio-separator default).",
+    },
+    "separation_output_dir": {
+        "type": "str", "default": "separated_stems",
+        "help": "Default output root for separate.",
+    },
+    "restoration_preset": {
+        "type": "choice", "choices": list(RESTORATION_CHOICES), "default": "dereverb",
+        "help": "Default restoration model preset for restore.",
+    },
+    "restoration_stems": {
+        "type": "str", "default": "vocals",
+        "help": "Comma-separated stem names restored by default (vocals,no_vocals,drums,bass,other).",
     },
 }
 

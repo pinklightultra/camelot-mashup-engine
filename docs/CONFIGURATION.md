@@ -77,10 +77,24 @@ Both drift keys apply to `analyze_song` sidecars and the Zero manifest. Both `sc
 |---|---|---|---|---|
 | `max_stretch_pct` | float | `6.0` | 0 to 100 | Default `--max-stretch-pct` for `score`. |
 | `duck_db` | float | `2.8` | 0 to 24 | Default `--duck-db` for `score`. |
-| `default_variant` | choice | `warm_cassette` | `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown` | Default `--variant` for `score`. |
+| `default_variant` | choice | `warm_cassette` | `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, `clean` | Default saturation variant for `score` (`clean` means no saturation). |
 | `zero_device_music_dir` | string | `/media/usb0/ZeroMashups` | any path | Device folder stored in `zero.db` filepath and manifest. |
 | `zero_playlist` | string | `Zero Mashups` | any name | Playlist name for Zero export and Rekordbox XML. |
 | `whisper_model` | choice | `base` | `tiny`, `base`, `small` | Default Whisper model for `generate-markers`. |
+
+### Stem isolation and post-isolation audio paths
+
+| Key | Type | Default | Range or choices | Effect |
+|---|---|---|---|---|
+| `separation_backend` | choice | `audio-separator` | `audio-separator`, `demucs` | Default backend for `separate`. |
+| `separation_model` | string | `htdemucs.yaml` | any model filename or Demucs model name | Model used when `--preset` is empty. |
+| `separation_preset` | string | empty | any audio-separator ensemble preset, for example `vocal_balanced` | Preset passed to audio-separator `separate`; overrides `separation_model`. |
+| `separator_model_dir` | string | empty | any folder | Shared audio-separator model cache folder. Empty uses audio-separator's default. |
+| `separation_output_dir` | string | `separated_stems` | any folder | Default output root for `separate`. |
+| `restoration_preset` | choice | `dereverb` | `denoise`, `denoise_aggressive`, `dereverb`, `dereverb_light`, `dereverb_echo`, `dereverb_vr` | Default restoration preset for `restore`. See [POST_PATHS.md](POST_PATHS.md). |
+| `restoration_stems` | string | `vocals` | comma list of `vocals`, `no_vocals`, `drums`, `bass`, `other`, or `all` | Default stems restored by `restore`. |
+
+Restoration is the post-isolation cleanup path and writes `<root>_RESTORED` plus `restoration.json`. Saturation is the post-mix creative path and is controlled by `default_variant` with `_SATURATION_<variant>.wav` files. The two paths never run together automatically.
 
 ## Python API
 

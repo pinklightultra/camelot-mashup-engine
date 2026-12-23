@@ -22,6 +22,7 @@ except Exception:  # pragma: no cover - only on headless hosts
 
 import camelot_mashup as cm
 import config as cfgmod
+import post_paths
 from zero_export import export_for_zero, write_zero_wav
 
 APP_NAME = "Camelot Mashup Engine"
@@ -107,7 +108,7 @@ class MashupApp:
                      values=list(cm.STEM_MODES)).grid(row=0, column=5, sticky="w")
         ttk.Checkbutton(opts, text="No bar warp", variable=self.nowarp_var).grid(
             row=1, column=0, columnspan=2, sticky="w", padx=4, pady=2)
-        ttk.Label(opts, text="Tape variant:").grid(row=1, column=2, sticky="w", padx=4)
+        ttk.Label(opts, text="Saturation variant:").grid(row=1, column=2, sticky="w", padx=4)
         ttk.Combobox(opts, textvariable=self.variant_var, width=16, state="readonly",
                      values=TAPE_CHOICES).grid(row=1, column=3, columnspan=2, sticky="w")
         ttk.Checkbutton(opts, text="Export Drift DJ Zero package", variable=self.zero_var).grid(
@@ -267,6 +268,8 @@ class MashupApp:
         variant = self.variant_var.get()
         if variant != "clean":
             mix = cm.render_tape(mix, cm.SR, variant)
+        post_file = (post_paths.clean_filename(base) if variant == "clean"
+                     else post_paths.saturation_filename(base, variant))
         pk = float(np.max(np.abs(mix))) if len(mix) else 0.0
         if pk > 0:
             mix = (mix * (0.98 / pk)).astype(np.float32)
@@ -278,7 +281,7 @@ class MashupApp:
                 mix, cm.SR, i["analysis"], zout,
                 title=title, artist=f"{v['artist']} x {i['artist']}",
                 album="Zero Mashups", genre="Mashup", year=0,
-                camelot=i["analysis"].get("key"), filename=f"{base}_{variant}.wav",
+                camelot=i["analysis"].get("key"), filename=post_file,
                 device_music_dir=self.zero_dir_var.get().strip() or "/media/usb0/ZeroMashups",
                 playlist_name=self.zero_playlist_var.get().strip() or "Zero Mashups",
             )
@@ -287,9 +290,10 @@ class MashupApp:
                       f"resid_med={entry['grid_residual_median_ms']} ms)")
         else:
             import soundfile as sf
-            dest = outdir / f"{base}_{variant}.wav"
+            dest = outdir / post_file
             sf.write(str(dest), mix, cm.SR)
-            self._log(f"wrote {dest}")
+            self._log(f"wrote {dest} "
+                      f"[{post_paths.POST_PATH_CLEAN if variant == 'clean' else post_paths.POST_PATH_SATURATION}]")
         self._log("Done.")
 
 

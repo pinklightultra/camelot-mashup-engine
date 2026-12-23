@@ -4,4 +4,8 @@ librosa
 soundfile
 mutagen
 # Optional: openai-whisper (CUDA) for marker / word-timestamp generation
+# Optional: audio-separator for separate/restore. Install with its hardware extra:
+#   pip install "audio-separator[cpu]"      CPU
+#   pip install "audio-separator[gpu]"      CUDA
+# Optional: demucs for the separate --backend demucs path
 # Optional: pyinstaller for build_portable.ps1

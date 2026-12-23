@@ -37,6 +37,7 @@ import sys
 from functools import lru_cache
 
 import config as cfgmod
+import post_paths
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -1514,15 +1515,39 @@ def cmd_score(args):
         outdir = Path(args.render_dir)
         outdir.mkdir(parents=True, exist_ok=True)
         variants = list(TAPE_VARIANTS) if args.variant == "all" else [args.variant]
+        render_entries = []
         for r in results[:args.top]:
             sc = r["scores"]
             base = (f'{r["code"]}_{sanitize(r["vocal_song"]["title"])}_x_'
                     f'{sanitize(r["inst_song"]["title"])}')
             for var in variants:
-                y = render_tape(sc["_mix"], SR, var)
-                dest = outdir / f"{base}_TAPE16_{var}.wav"
+                mix = np.asarray(sc["_mix"], dtype=np.float32)
+                if var == "clean":
+                    dest = outdir / post_paths.clean_filename(base)
+                    y = np.clip(mix, -0.99, 0.99).astype(np.float32)
+                    post_path = post_paths.POST_PATH_CLEAN
+                    label = "clean (no saturation)"
+                else:
+                    y = render_tape(mix, SR, var)
+                    dest = outdir / post_paths.saturation_filename(base, var)
+                    post_path = post_paths.POST_PATH_SATURATION
+                    label = f"saturation:{var}"
                 sf.write(str(dest), y, SR)
-                print(f"rendered {dest}")
+                render_entries.append({
+                    "file": dest.name, "post_path": post_path, "variant": var,
+                    "rank": r["rank"],
+                    "vocal": r["vocal_song"]["name"],
+                    "instrumental": r["inst_song"]["name"],
+                    "label": label,
+                })
+                print(f"rendered {dest} [{label}]")
+        (outdir / post_paths.RENDER_MANIFEST).write_text(json.dumps({
+            "post_paths": [post_paths.POST_PATH_CLEAN, post_paths.POST_PATH_SATURATION],
+            "note": "Saturation is the creative post-mix path (_SATURATION_<variant>.wav). "
+                    "Restoration is a separate post-isolation stem path (restore command, "
+                    "_RESTORED root). Clean files (_CLEAN.wav) have no saturation.",
+            "files": render_entries,
+        }, indent=2), encoding="utf-8")
     if getattr(args, "zero_export_dir", None):
         from zero_export import prepare_zero_entry, write_zero_db, write_rekordbox_xml
         zdir = Path(args.zero_export_dir)
@@ -1636,7 +1661,8 @@ def main(argv=None):
     s.add_argument("--no-warp", action="store_true", help="disable piecewise bar-by-bar warp")
     s.add_argument("--render-dir", type=Path, default=None)
     s.add_argument("--variant", default=cfg["default_variant"],
-                   choices=sorted(TAPE_VARIANTS) + ["all"])
+                   choices=sorted(TAPE_VARIANTS) + ["all", "clean"],
+                   help="saturation post path: clean (no saturation), a tape variant, or all")
     s.add_argument("--top", type=int, default=10)
     s.add_argument("--zero-export-dir", type=Path, default=None,
                    help="also export a Drift DJ Zero package (44.1k stereo WAV + zero.db + rekordbox.xml)")

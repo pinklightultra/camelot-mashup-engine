@@ -6,6 +6,8 @@ It works as a desktop app, a command line tool, or a Python library.
 
 ## What it does
 
+- Isolates stems from full songs with optional `python-audio-separator` (UVR MDX, VR, Demucs and RoFormer models) or a Demucs backend.
+- Keeps two post-isolation audio paths clearly separate: restoration (stem cleanup with audio-separator models) and saturation (creative tape variants on the final mix).
 - Analyzes songs with Demucs stems (`vocals`, `drums`, `bass`, `other`) or `no_vocals` mixes.
 - Detects tempo from the drum stem, checks fast estimates for half-time, and fits the reported BPM to the downbeat grid.
 - Detects key from harmonic chroma profiles blended with 24 constant sine-wave triad probes (12 major, 12 minor). Reports the best major key, best minor key, top triads and a triad-only key.
@@ -20,8 +22,9 @@ It works as a desktop app, a command line tool, or a Python library.
 
 - Python 3.10 or newer
 - `numpy`, `scipy`, `librosa`, `soundfile`, `mutagen` (installed with `requirements.txt`)
+- Optional: `audio-separator` for `separate` and `restore` (`pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`)
 - Optional: `openai-whisper` for `generate-markers`
-- Optional: `demucs` to split full songs into stems (use a separate environment if you use CUDA)
+- Optional: `demucs` for the `separate --backend demucs` path (use a separate environment if you use CUDA)
 - Optional: `ffmpeg` on `PATH` for other audio tools; the Python pipeline does not need it for normal analysis and export
 
 See [docs/INSTALL.md](docs/INSTALL.md) for step-by-step onboarding on Windows, macOS and Linux.
@@ -54,13 +57,19 @@ my-stems/
     vocals.wav  drums.wav  bass.wav  other.wav
 ```
 
-If you start from full songs, split them with Demucs. Point `analyze` at the Demucs output folder that contains one subfolder per track:
+If you start from full songs, isolate stems with `audio-separator` (optional package) or Demucs:
 
 ```bash
-python -m demucs -n htdemucs -o stems_root song.mp3
-# Demucs writes stems_root/htdemucs/song/{vocals,drums,bass,other}.wav
-python cli.py analyze stems_root/htdemucs --no-db --write-sidecars
+# audio-separator backend (default model htdemucs.yaml, four stems)
+pip install "audio-separator[cpu]"     # or "audio-separator[gpu]"
+python cli.py separate song.mp3 --output-dir my-stems
+python cli.py separate album_folder --output-dir my-stems --preset vocal_balanced
+
+# Demucs backend
+python cli.py separate song.mp3 --output-dir my-stems --backend demucs
 ```
+
+Result: `my-stems/<song>/` with canonical stem names (`vocals.wav` + `drums.wav`/`bass.wav`/`other.wav`, or `vocals.wav` + `no_vocals.wav` for a two-stem model) and `separation.json`. Then analyze or score that root.
 
 ### 3. Analyze and render
 
@@ -105,6 +114,8 @@ camelot-mashup-gui
 | `analyze <root>` | Detect BPM, key, downbeat grid and vocal segments. `--write-sidecars` saves `<folder>.analysis.json` |
 | `score <root>` | Rank compatible vocal and instrumental pairs, render mixes, export CSV and Zero packages |
 | `zero-export` | Export one rendered WAV as a Drift DJ Zero package |
+| `separate <input>` | Isolate stems with `audio-separator` (default) or `demucs` into canonical song folders |
+| `restore <root>` | Restoration post path: clean isolated stems with audio-separator restoration models into `<root>_RESTORED` |
 | `generate-markers <root>` | Transcribe vocal stems with Whisper and write marker files |
 | `config show\|get\|set\|reset` | Read and change persistent options |
 | `doctor` | Check Python packages, optional tools and the config file |
@@ -112,6 +123,26 @@ camelot-mashup-gui
 | `version` | Print the version |
 
 `python cli.py <command> --help` lists options. [docs/CLI.md](docs/CLI.md) has the full reference, including exit codes.
+
+## Post-isolation audio paths: restoration vs saturation
+
+Once stems are isolated, two post audio paths stay separate and never run together automatically:
+
+| Path | When it runs | Command | Output marker | Manifest |
+|---|---|---|---|---|
+| Restoration (cleanup) | On isolated stems, before analysis and mixing | `restore <root> --preset dereverb --stems vocals` | `<root>_RESTORED/` with canonical stems | `restoration.json`, `restoration_manifest.json` |
+| Saturation (creative) | On a rendered mix, after scoring and mixing | `score ... --render-dir out --variant warm_cassette` | `*_SATURATION_<variant>.wav` | `render_manifest.json` with `post_path: "saturation"` |
+| Clean (none) | On a rendered mix | `score ... --render-dir out --variant clean` | `*_CLEAN.wav` | `render_manifest.json` with `post_path: "clean"` |
+
+Restoration example:
+
+```bash
+python cli.py restore my-stems --preset dereverb --stems vocals
+python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
+python cli.py score my-stems_RESTORED --no-db --render-dir out/renders --variant clean
+```
+
+Restoration presets: `denoise`, `denoise_aggressive`, `dereverb` (default), `dereverb_light`, `dereverb_echo`, `dereverb_vr`. Pass `--model` and `--stem` for another audio-separator restoration model. Stems not selected with `--stems` are copied unchanged. Restoration never applies tape or saturation DSP, and saturation never calls separation or restoration models. [docs/POST_PATHS.md](docs/POST_PATHS.md) has the full table, model names and rules.
 
 ## Stems layout
 
@@ -184,7 +215,14 @@ python cli.py config reset
 | `grid_drift_warn_max_ms` | `250` | Max residual threshold for `grid_drift_warning` |
 | `max_stretch_pct` | `6.0` | Default `--max-stretch-pct` for `score` |
 | `duck_db` | `2.8` | Default `--duck-db` for `score` |
-| `default_variant` | `warm_cassette` | Default `--variant` for `score` |
+| `default_variant` | `warm_cassette` | Default saturation variant for `score`; one of the tape variants or `clean` |
+| `separation_backend` | `audio-separator` | Default backend for `separate`: `audio-separator` or `demucs` |
+| `separation_model` | `htdemucs.yaml` | Default audio-separator model filename (or Demucs model name) |
+| `separation_preset` | empty | Optional audio-separator ensemble preset for `separate` |
+| `separator_model_dir` | empty | Shared audio-separator model cache folder |
+| `separation_output_dir` | `separated_stems` | Default output root for `separate` |
+| `restoration_preset` | `dereverb` | Default restoration preset for `restore` |
+| `restoration_stems` | `vocals` | Default comma-separated stems restored by `restore` |
 | `zero_device_music_dir` | `/media/usb0/ZeroMashups` | Default device path stored in `zero.db` |
 | `zero_playlist` | `Zero Mashups` | Default playlist name |
 | `whisper_model` | `base` | Default Whisper model for `generate-markers` |
@@ -221,7 +259,8 @@ The suite has four layers:
 | File | Role |
 |---|---|
 | `tests/test_config.py`, `test_doctor.py` | Configuration persistence, validation and environment checks |
-| `tests/test_integration.py` | End-to-end CLI runs: analyze, score, render, CSV, Zero export, config, doctor and error paths |
+| `tests/test_separation.py`, `test_restoration.py` | Stem isolation backends (mocked audio-separator and Demucs), restoration presets, manifests and post-path filename markers |
+| `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
 
@@ -250,6 +289,9 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `cli.py` | Unified command line interface, config and doctor dispatch, error handling |
 | `config.py` | JSON user configuration, defaults, validation |
 | `doctor.py` | Environment checks used by `doctor` |
+| `separation.py` | Stem isolation with audio-separator (optional) or Demucs |
+| `restoration.py` | Restoration post-isolation path and audio-separator model presets |
+| `post_paths.py` | Shared naming and manifest markers for restoration, saturation and clean paths |
 | `app.py` | Tkinter desktop app |
 | `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
 | `arrangement.py` | Chord-locked vocal placement and backing/duck assembly |
@@ -258,7 +300,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `word_alignment.py` | 16th-grid word alignment, taper/slice, metrics |
 | `zero_export.py` | Drift DJ Zero export (WAV + ID3, `zero.db`, Rekordbox XML) |
 | `whisper_bar_grid.py` | Whisper transcription to bar grid and VOX markers |
-| `docs/` | Install guide, config reference, CLI reference, Zero export notes, benchmark |
+| `docs/` | Install guide, config reference, CLI reference, post-path guide, Zero export notes, benchmark |
 | `tests/` | Unit, integration and regression tests |
 
 ## Limits
@@ -270,6 +312,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 - Slow ballads are sensitive to the half-time threshold; adjust `halftime_min_bpm` or `halftime_acf_ratio` if a track is reported at double or half tempo.
 - Key detection is strongest on harmonic stems. Vocal-only input scored lower in the control tests; see [docs/BENCHMARK.md](docs/BENCHMARK.md).
 - The Zero export follows the public SDK and has not been tested on physical hardware.
+- The `separate` and `restore` commands need the optional `audio-separator` package and download its models on first use. Preset model filenames follow audio-separator's model list and live in `restoration.py`; if upstream renames a model, pass `--model` and `--stem` or update the preset table.
 
 ## Contributing
 

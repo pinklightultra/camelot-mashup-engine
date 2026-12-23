@@ -30,6 +30,9 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
 | `mix_dsp.py` | Vocal high-pass, spectral ducking, reference mastering |
 | `word_alignment.py` | 16th-grid word alignment and metrics |
 | `zero_export.py` | Drift DJ Zero WAV, ID3, `zero.db`, Rekordbox XML and manifest |
+| `separation.py` | Optional stem isolation backends: audio-separator and Demucs |
+| `restoration.py` | Restoration post-isolation path with audio-separator model presets |
+| `post_paths.py` | Shared filename and manifest markers for restoration, saturation and clean paths |
 | `whisper_bar_grid.py` | Optional Whisper marker generation |
 | `config.py` | User config schema, validation, load and save |
 | `doctor.py` | Environment checks for onboarding |
@@ -45,7 +48,12 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
 - `sine_triad_key` renders 12 major and 12 minor sine-wave triad probes and returns `camelot`, `major_key`, `minor_key`, `major_triads`, `minor_triads`, `key_scores` and `candidates`. The blended key uses `key_triad_weight` from config, and relative-pair resolution only runs when the weight is above zero and `resolve_relative_triad` is true.
 - `apply_halftime_correction` halves estimates at or above `halftime_min_bpm` when `_acf_ratio_2beat` is below `halftime_acf_ratio`.
 - `extract_beat_grid` uses double-tempo tracking, decimation and parity phase scoring for hints below 90 BPM. Do not remove that path without re-running the slow-tempo regression tests.
-- `config.TAPE_CHOICES` must match `camelot_mashup.TAPE_VARIANTS` keys.
+- `config.TAPE_CHOICES` must match `camelot_mashup.TAPE_VARIANTS` keys plus `clean`. `config.RESTORATION_CHOICES` must match `restoration.RESTORATION_PRESETS` keys.
+- Post-isolation audio paths are deliberately separate and must stay that way:
+  - Restoration runs on isolated stems before analysis/mixing (`restore`, `restoration.py`), writes `<root>_RESTORED` plus `restoration.json` and `restoration_manifest.json`, and applies no saturation DSP.
+  - Saturation runs on rendered mixes after mixing (`score --variant`), writes `*_SATURATION_<variant>.wav`; clean writes `*_CLEAN.wav`; both are listed in `render_manifest.json` with `post_path`.
+  - Shared naming helpers live in `post_paths.py`. Do not put saturation outputs in the restored root or restoration outputs under `_SATURATION_` names.
+- `separation.py` optionally imports `audio_separator`; it must stay optional (no top-level import failure when missing). Tests mock the separator factory and Demucs runner so no models download and no GPU is needed.
 - `zero_export` entry fields are consumed by the manifest, Rekordbox XML and zero.db tests. New fields go into `prepare_zero_entry` and the manifest without breaking existing keys.
 
 ## CLI and error handling conventions
@@ -70,7 +78,8 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
 - Test layers:
   - Unit: `test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py`.
   - Config and onboarding: `test_config.py`, `test_doctor.py`.
-  - End-to-end CLI: `test_integration.py` (analyze, score, render, CSV, Zero export, config, doctor, error paths).
+  - Separation and restoration: `test_separation.py`, `test_restoration.py` (mocked audio-separator and Demucs, presets, manifests, post-path naming, error paths).
+  - End-to-end CLI: `test_integration.py` (analyze, score, clean and saturation renders, CSV, Zero export, config, doctor, error paths).
   - Golden checks: `test_regression.py` (analysis, score, triad key, slow-tempo grid, drift manifest, pair plan).
 - Do not weaken a regression assertion to make a change pass. If expected output changes intentionally, update the value and explain why in the commit message.
 - Avoid tests that depend on network access, a physical Zero device, a specific user folder or a copyrighted file.
@@ -81,6 +90,7 @@ When changing behaviour, update the relevant docs in the same commit:
 
 - New flag or default: `docs/CLI.md`, `--help` and `README.md` if common.
 - New sidecar or manifest field: `README.md`, `docs/CLI.md`, `docs/ZERO_EXPORT.md` or `docs/CONFIGURATION.md`.
+- Post-isolation path or audio-separator behaviour: `docs/POST_PATHS.md`, `README.md`, `docs/CLI.md` and `docs/CONFIGURATION.md`.
 - Setup or dependency change: `docs/INSTALL.md` and `requirements.txt` or `pyproject.toml`.
 - Benchmark or accuracy claim: `docs/BENCHMARK.md` with dataset, sample size and date of the run.
 

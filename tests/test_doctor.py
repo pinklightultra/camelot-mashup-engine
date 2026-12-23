@@ -29,7 +29,7 @@ class TestDoctor(unittest.TestCase):
         checks = doctor.run_checks()
         names = {c["name"] for c in checks}
         for required in ("python", "numpy", "scipy", "librosa", "soundfile", "mutagen",
-                         "whisper", "demucs", "ffmpeg", "config"):
+                         "whisper", "demucs", "audio_separator", "ffmpeg", "config"):
             self.assertIn(required, names)
         for c in checks:
             self.assertIn(c["status"], ("ok", "warn", "fail"))

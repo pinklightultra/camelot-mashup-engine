@@ -12,9 +12,10 @@ You need:
 
 Optional extras:
 
+- `audio-separator` (`pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`) for `separate` and `restore`
 - `ffmpeg` on `PATH` if other programs need it
 - `openai-whisper` for `generate-markers`
-- `demucs` to separate full songs into stems. Use a separate virtual environment when you want the CUDA build of PyTorch.
+- `demucs` for the `separate --backend demucs` path. Use a separate virtual environment when you want the CUDA build of PyTorch.
 
 ## Windows
 
@@ -77,16 +78,42 @@ my-stems/
     vocals.wav  drums.wav  bass.wav  other.wav
 ```
 
-If you start from full songs, separate them with Demucs. The core environment does not include Demucs. Install it in a separate environment if you use CUDA or want to keep the core dependencies small:
+If you start from full songs, isolate stems with audio-separator (optional) or Demucs.
+
+Option A, audio-separator (default backend for `separate`):
+
+```bash
+python -m pip install "audio-separator[cpu]"     # CPU
+# or: python -m pip install "audio-separator[gpu]"   CUDA
+python cli.py separate song.mp3 --output-dir my-stems
+python cli.py separate album_folder --output-dir my-stems --preset vocal_balanced
+```
+
+Result: `my-stems/<song>/vocals.wav` plus `drums.wav`/`bass.wav`/`other.wav` (or `no_vocals.wav` for a two-stem model), plus `separation.json`. Models download automatically on first use into the audio-separator cache.
+
+Option B, Demucs backend:
 
 ```bash
 python -m pip install demucs
-python -m demucs -n htdemucs -o my-stems-source song.mp3
+python cli.py separate song.mp3 --output-dir my-stems --backend demucs
+# or use Demucs in another environment:
+python cli.py separate song.mp3 --output-dir my-stems --backend demucs --demucs-python C:\path\to\venv\python.exe
 ```
 
-Result: `my-stems-source/htdemucs/song/{vocals,drums,bass,other}.wav`. Point `analyze` at `my-stems-source/htdemucs` because that folder holds one subfolder per song.
+Result: canonical four-stem song folders under `my-stems/`. If you prefer raw Demucs output, point `analyze` at the folder that holds one subfolder per song (`stems_root/htdemucs`).
 
 You can also use any other stem separator or existing acapella/instrumental files. Rename the files to `vocals`, `drums`, `bass` and `other` inside each song folder. `no_vocals.wav` can replace the three backing stems.
+
+### Optional restoration path
+
+After stems are isolated, `restore` is the cleanup path (denoise or de-reverb). It is separate from saturation, which only runs on rendered mixes. See [POST_PATHS.md](POST_PATHS.md).
+
+```bash
+python cli.py restore my-stems --preset dereverb --stems vocals
+python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
+```
+
+Result: `my-stems_RESTORED/<song>/` with restored vocals and unchanged copied stems, plus `restoration.json`. No saturation DSP is applied in this path.
 
 ## First run
 
@@ -152,6 +179,9 @@ Run `python cli.py config show` to see the active options and the config file pa
 | `error: render file not found` | Pass an existing WAV to `zero-export`; `score --render-dir` writes them |
 | `error: analysis JSON has no bpm field` | Run `analyze --write-sidecars` and pass that sidecar, or pass `--bpm` |
 | `error: openai-whisper is not installed` | `python -m pip install openai-whisper`, or skip `generate-markers` |
-| `ModuleNotFoundError: No module named 'demucs'` | Demucs is optional and separate from the core requirements; install it in its own environment |
+| `error: audio-separator is not installed or cannot be imported` | `python -m pip install "audio-separator[cpu]"` (or `[gpu]`), or install/point `--demucs-python` and use `--backend demucs` |
+| `ModuleNotFoundError: No module named 'demucs'` | Demucs is optional and separate from the core requirements; install it or set `--demucs-python` |
+| `restore` reports `ERROR ...` or model download failure | Check network access, `--model-dir` cache folder and `--preset`; run `audio-separator --list_models` if installed |
+| Restored stems are not used | Point `analyze` and `score` at `<root>_RESTORED`, not the original root |
 
 For anything not listed, run the failing command with `CAMELOT_DEBUG=1` to print the Python traceback. On Windows PowerShell use `$env:CAMELOT_DEBUG = "1"` first.

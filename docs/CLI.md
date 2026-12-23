@@ -2,7 +2,7 @@
 
 `cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
 
-Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `config`, `doctor`, `gui`, `version`.
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `config`, `doctor`, `gui`, `version`.
 
 Defaults shown in the tables below come from `config` when a user config file exists. See [CONFIGURATION.md](CONFIGURATION.md). CLI flags always override config values.
 
@@ -42,8 +42,8 @@ python cli.py score <stems-root> \
 | `--duck-db N` | `2.8` | Presence-band duck depth on `other` stem (dB) |
 | `--no-duck` | off | Disable spectral ducking |
 | `--no-warp` | off | Disable bar-by-bar time stretching |
-| `--render-dir DIR` | none | Render the top N results as Tape16 WAVs |
-| `--variant NAME` | `warm_cassette` | `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, or `all` |
+| `--render-dir DIR` | none | Render the top N results into DIR with a `render_manifest.json` |
+| `--variant NAME` | `warm_cassette` | Saturation post path: `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, `all`, or `clean` (no saturation). Saturation files end `_SATURATION_<variant>.wav`; clean files end `_CLEAN.wav` |
 | `--top N` | `10` | How many ranked pairs to render/export |
 | `--zero-export-dir DIR` | none | Also write a Zero package (`zero.db`, `rekordbox.xml`, `manifest.json`, 44.1 kHz WAVs) for the top N |
 | `--zero-device-music-dir PATH` | `/media/usb0/ZeroMashups` | Device-side folder stored in `Audio_Data_Entity.filepath` |
@@ -52,6 +52,54 @@ python cli.py score <stems-root> \
 Output CSV columns: `rank, code, vocal, instrumental, total, harmonic, rhythm, spectral, chroma_corr, key_clarity, diss_rise, phase_consistency, stretch, shift_semitones, key_class, mask_overlap, voc_minus_inst_dB, mix_DR_dB, chord_prog_sim, placement_mode, backing_mode`.
 
 Zero export runs on the clean `_mix` array, not on the tape-processed variant.
+
+## separate
+
+Isolate stems from one audio file or a folder of audio files. Uses `audio-separator` (`nomadkaraoke/python-audio-separator`) by default, or Demucs with `--backend demucs`.
+
+```bash
+python cli.py separate song.mp3 --output-dir my-stems
+python cli.py separate album_folder --output-dir my-stems --preset vocal_balanced
+python cli.py separate song.mp3 --output-dir my-stems --backend demucs
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `input` | required | Audio file or folder of audio files |
+| `--output-dir DIR` | config `separation_output_dir` (`separated_stems`) | Root for per-song stem folders |
+| `--backend NAME` | config `separation_backend` (`audio-separator`) | `audio-separator` or `demucs` |
+| `--model NAME` | config `separation_model` (`htdemucs.yaml`) | audio-separator model filename or Demucs model name |
+| `--preset NAME` | config `separation_preset` (empty) | audio-separator ensemble preset; overrides `--model` |
+| `--model-dir DIR` | config `separator_model_dir` (empty) | audio-separator model cache folder |
+| `--format NAME` | `wav` | audio-separator output format: `wav` or `flac` |
+| `--demucs-python PATH` | current interpreter | Python executable with Demucs installed |
+
+Result: `<output-dir>/<song>/` with canonical stems (`vocals.wav` plus `drums.wav`/`bass.wav`/`other.wav`, or `vocals.wav` + `no_vocals.wav` for two-stem models) and `separation.json`.
+
+`audio-separator` is optional. Install with `pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`. If it is missing, `separate` exits 1 with the install hint.
+
+## restore
+
+Restoration post-isolation path. Runs audio-separator restoration models on isolated stems and writes a sibling restored root. This is separate from saturation (`score --variant`). See [POST_PATHS.md](POST_PATHS.md).
+
+```bash
+python cli.py restore my-stems --preset dereverb --stems vocals
+python cli.py restore my-stems --preset denoise --stems vocals,other
+python cli.py restore my-stems --model UVR-De-Reverb-aufr33-jarredou.pth --stem dry --stems vocals
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `root` | required | Stems root to restore |
+| `--preset NAME` | config `restoration_preset` (`dereverb`) | `denoise`, `denoise_aggressive`, `dereverb`, `dereverb_light`, `dereverb_echo`, `dereverb_vr` |
+| `--model NAME` | none | Custom audio-separator model filename; requires `--stem` |
+| `--stem NAME` | none | Target clean stem name for `--model`, for example `dry` or `noreverb` |
+| `--stems LIST` | config `restoration_stems` (`vocals`) | Comma list of `vocals`, `no_vocals`, `drums`, `bass`, `other`, or `all` |
+| `--output-dir DIR` | `<root>_RESTORED` | Restored root |
+| `--model-dir DIR` | config `separator_model_dir` | audio-separator model cache folder |
+| `--overwrite` | off | Reprocess songs that already have `restoration.json` |
+
+Result: `<root>_RESTORED/<song>/` with restored canonical stems, unchanged copied stems, `restoration.json` per song and `restoration_manifest.json` at the root. No tape or saturation DSP is applied. Point `analyze` or `score` at the restored root.
 
 ## zero-export
 
@@ -121,7 +169,7 @@ python cli.py config reset
 
 ## doctor
 
-Check the Python version, required modules (`numpy`, `scipy`, `librosa`, `soundfile`, `mutagen`), optional tools (`whisper`, `demucs`, `ffmpeg`) and the config file.
+Check the Python version, required modules (`numpy`, `scipy`, `librosa`, `soundfile`, `mutagen`), optional tools (`whisper`, `demucs`, `audio_separator`, `ffmpeg`) and the config file.
 
 ```bash
 python cli.py doctor

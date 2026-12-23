@@ -17,6 +17,10 @@ dependencies = [
     "mutagen",
 ]
 
+[project.optional-dependencies]
+separator-cpu = ["audio-separator[cpu]"]
+separator-gpu = ["audio-separator[gpu]"]
+
 [project.scripts]
 camelot-mashup = "cli:main"
 camelot-mashup-gui = "app:main"
@@ -27,6 +31,9 @@ py-modules = [
     "cli",
     "config",
     "doctor",
+    "post_paths",
+    "separation",
+    "restoration",
     "camelot_mashup",
     "arrangement",
     "bar_grid",
