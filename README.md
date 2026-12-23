@@ -145,7 +145,7 @@ The script installs requirements and PyInstaller, runs the test suite (the build
 - `dist\CamelotMashupCLI\CamelotMashupCLI.exe`: CLI
 - `dist\CamelotMashupEngine-win64.zip`: both folders
 
-The GitHub Actions workflow lives at `docs/ci/build-windows.yml`. Copy it to `.github/workflows/build-windows.yml` and push with a token that has `workflow` scope to enable CI builds.
+GitHub Actions runs the test suite and builds the Windows zip on push and pull requests via `.github/workflows/build-windows.yml`. Launch manual runs from the Actions tab.
 
 ## Tests
 
