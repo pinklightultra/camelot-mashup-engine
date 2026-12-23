@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -148,8 +149,12 @@ class TestWordAlignmentIntegration(unittest.TestCase):
         self.assertEqual(m["pct_within_tolerance_percent"], 100.0)
 
     def test_reference_assets_roundtrip_if_present(self):
-        words_path = Path(r"C:\Users\jackz\AppData\Local\Temp\opencode\ref_words.json")
-        grid_path = Path(r"C:\Users\jackz\AppData\Local\Temp\opencode\goodgirl_grid.json")
+        assets = Path(os.environ.get(
+            "MASHUP_REF_ASSETS",
+            str(Path.home() / "AppData" / "Local" / "Temp" / "opencode"),
+        ))
+        words_path = assets / "ref_words.json"
+        grid_path = assets / "goodgirl_grid.json"
         if not words_path.exists() or not grid_path.exists():
             self.skipTest("reference word/grid assets not present")
         words = json.loads(words_path.read_text(encoding="utf-8"))
@@ -165,9 +170,7 @@ class TestWordAlignmentIntegration(unittest.TestCase):
         self.assertGreaterEqual(m["pct_within_tolerance_percent"], 80.0)
         json.dumps(m)
         # Taper/slice should work when reference vocal stem is present
-        voc_path = Path(
-            r"C:\Users\jackz\AppData\Local\Temp\opencode\reference_demucs\htdemucs\reference_mashup\vocals.wav"
-        )
+        voc_path = assets / "reference_demucs" / "htdemucs" / "reference_mashup" / "vocals.wav"
         if voc_path.exists():
             import soundfile as sf
             audio, sr = sf.read(str(voc_path), dtype="float32")

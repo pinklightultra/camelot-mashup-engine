@@ -1,0 +1,126 @@
+# CLI Reference
+
+`cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
+
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `gui`, `version`.
+
+## analyze
+
+Detect BPM, key, downbeat grid and vocal segments for every song folder under a root. Prints one line per song and updates in memory; add `--write-sidecars` to save `<folder>/<folder>.analysis.json`.
+
+```bash
+python cli.py analyze <stems-root> --no-db --write-sidecars
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `root` | required | Folder containing one subfolder per song |
+| `--no-db` | off | Skip MusicBrainz / AcousticBrainz lookup |
+| `--write-sidecars` | off | Write `<folder>.analysis.json` per song |
+
+## score
+
+Score every compatible vocal × instrumental pair, then optionally render the top results and export a Zero package.
+
+```bash
+python cli.py score <stems-root> \
+  --max-stretch-pct 25 --no-db --no-warp \
+  --render-dir out --variant warm_cassette --top 10 \
+  --zero-export-dir out/zero_export
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `root` | required | Stems root |
+| `--out PATH` | none | Write scores CSV |
+| `--max-stretch-pct N` | `6.0` | Reject pairs whose `inst_bpm / vocal_bpm` departs from 1 by more than N % |
+| `--no-db` | off | Skip MusicBrainz / AcousticBrainz lookup |
+| `--write-sidecars` | off | Write analysis sidecars |
+| `--stem-mode MODE` | `vocal_on_inst` | `vocal_on_inst`, `vocal_plus_drums`, `drum_swap`, or `auto` |
+| `--duck-db N` | `2.8` | Presence-band duck depth on `other` stem (dB) |
+| `--no-duck` | off | Disable spectral ducking |
+| `--no-warp` | off | Disable bar-by-bar time stretching |
+| `--render-dir DIR` | none | Render the top N results as Tape16 WAVs |
+| `--variant NAME` | `warm_cassette` | `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`, or `all` |
+| `--top N` | `10` | How many ranked pairs to render/export |
+| `--zero-export-dir DIR` | none | Also write a Zero package (`zero.db`, `rekordbox.xml`, `manifest.json`, 44.1 kHz WAVs) for the top N |
+| `--zero-device-music-dir PATH` | `/media/usb0/ZeroMashups` | Device-side folder stored in `Audio_Data_Entity.filepath` |
+| `--zero-playlist NAME` | `Zero Mashups` | Playlist name in the Zero package |
+
+Output CSV columns: `rank, code, vocal, instrumental, total, harmonic, rhythm, spectral, chroma_corr, key_clarity, diss_rise, phase_consistency, stretch, shift_semitones, key_class, mask_overlap, voc_minus_inst_dB, mix_DR_dB, chord_prog_sim, placement_mode, backing_mode`.
+
+Zero export runs on the clean `_mix` array, not on the tape-processed variant.
+
+## zero-export
+
+Export one rendered WAV as a Drift DJ Zero package. Writes `zero.db`, `rekordbox.xml`, `manifest.json`, and a 44.1 kHz stereo PCM_16 WAV with ID3 tags into `--outdir`.
+
+```bash
+python cli.py zero-export \
+  --render mix.wav --analysis inst.analysis.json \
+  --outdir out/zero_export \
+  --title "Plan B x Good Girl" --artist "Migos & Young Thug x oldsoul" \
+  --album "Zero Mashups" --year 2026 \
+  --id3-source "Good Girl (Instrumental).mp3"
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `--render PATH` | required | Rendered mix WAV (any sample rate) |
+| `--analysis PATH` | required | Instrumental analysis sidecar JSON (needs `downbeats` and `bpm`) |
+| `--outdir DIR` | required | Output folder |
+| `--title TEXT` | `Mashup` | Track title for catalog, filename and ID3 |
+| `--artist TEXT` | `Mashup` | Artist string |
+| `--album TEXT` | `Zero Mashups` | Album / library name |
+| `--genre TEXT` | `Mashup` | Genre |
+| `--year N` | `0` | Year |
+| `--camelot CODE` | analysis key | Camelot key such as `6A` |
+| `--bpm N` | auto | Override BPM |
+| `--id3-source PATH` | none | Read `TBPM` / `TKEY` from this file; overrides analysis BPM/key through `id3_bpm` / `id3_key` |
+| `--device-music-dir PATH` | `/media/usb0/ZeroMashups` | Device path prefix stored in the library DB |
+| `--playlist NAME` | `Zero Mashups` | Playlist name |
+| `--filename NAME` | derived from title | Output WAV filename |
+
+BPM and key precedence: explicit `--bpm` / `--camelot`, then ID3 `TBPM` / `TKEY` from `--id3-source` or analysis `id3_*` fields, then the downbeat linear fit and analysis key.
+
+`--id3-source` only supplies BPM and key. The mix audio is not changed.
+
+## generate-markers
+
+Run Whisper on each vocal stem, group words into phrases, derive a bar grid, and write `<folder>/<Artist - Title>_vocal_song_labels.txt`. Requires `openai-whisper`.
+
+```bash
+python cli.py generate-markers <stems-root> --whisper-model base --overwrite
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `root` | required | Stems root |
+| `--whisper-model NAME` | `base` | `tiny`, `base`, or `small` |
+| `--overwrite` | off | Replace existing marker files |
+
+## gui
+
+Launch the Tkinter desktop app.
+
+```bash
+python cli.py gui
+```
+
+## version
+
+```bash
+python cli.py version
+```
+
+Prints the CLI version (`1.0.0` in this release).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | No arguments supplied |
+| `2` | Unknown command |
+
+Subcommand parse errors exit with `2` from `argparse`.

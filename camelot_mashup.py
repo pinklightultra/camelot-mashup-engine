@@ -10,13 +10,13 @@ Pipeline per song (Demucs naming: vocals/drums/bass/other, or no_vocals):
   2. Beat/downbeat grid from the drum stem with kick/snare/chord-flux phase
      scoring; bar-synchronous triad chord matrices from bass+other.
   3. Pairing: same/adjacent Camelot or relative (no shift); exact-tonic match
-     within 1–2 semitones; tempo stretch beyond --max-stretch-pct rejected.
+     within 1 to 2 semitones; tempo stretch beyond --max-stretch-pct rejected.
   4. Placement: each vocal phrase keeps its pickup (anacrusis) offset relative
      to its source downbeat, then snaps within +/- search_bars of the
      instrumental's own vocal slot using transposed bar-chord progression
      similarity (Song A's bass+other vs Song B's bass+other), with optional
      piecewise bar-by-bar time-stretch (raised-cosine crossfades).
-  5. Scoring on pre-tape aligned mix, 0–100 (doc weights):
+  5. Scoring on pre-tape aligned mix, 0-100 (doc weights):
      Harmonic 40 (chroma_corr 20, key_clarity 10, diss_rise 10),
      Rhythm 30 (phase_consistency 20 vs downbeat-anchored eighth grid, stretch 10),
      Spectral 30 (mask_overlap 12, loudness balance 9, dynamic range 9).
@@ -443,7 +443,7 @@ def vocal_segments(y: np.ndarray, sr: int = SR, min_dur=0.30, close_gap=0.40):
     r = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0]
     active_rms = np.zeros(len(r), dtype=bool)
     if r.size > 0 and r.max() > 0:
-        # Robust noise-floor / peak threshold: works when the vocal is active
+        # Noise-floor / peak threshold: works when the vocal is active
         # for most of the song (p70 and median are then both "active" level).
         floor = float(np.percentile(r, 10))
         peak = float(np.percentile(r, 95))
@@ -704,7 +704,7 @@ def analyze_song(song: dict, use_db: bool = True, sr: int = SR) -> dict:
             combined = _combined_key(sources) if sources else None
             if combined:
                 key, key_source = combined, "CROSS_CHROMA_FALLBACK"
-    # Beat / downbeat grid (bar-1) — prefer Whisper marker file if present
+    # Beat / downbeat grid (bar-1): prefer Whisper marker file if present
     marker_path = song["folder"] / f'{song["folder"].name}_vocal_song_labels.txt'
     marker_data = None
     if marker_path.exists():

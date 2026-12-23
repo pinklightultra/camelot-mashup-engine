@@ -1,84 +1,137 @@
 # Camelot Mashup Engine
 
-A local mashup engine: takes Demucs 4-stem song folders (vocal + instrumental),
-detects BPM/key/beat grids, scores Camelot-compatible **vocal × instrumental**
-pairs, places vocal phrases onto the instrumental with pickup/chord-aware
-alignment, and renders mixed mashups. It also exports **Drift DJ Zero**-ready
-libraries (`zero.db`, 44.1 kHz WAV, Rekordbox XML).
+Combines a vocal stem with a separate instrumental by Camelot key and tempo compatibility. It detects BPM, key, beat grid and vocal phrases, places vocal phrases on the instrumental's beat grid, renders the mix, and exports Drift DJ Zero libraries.
 
-## Features
+## Requirements
 
-- **Stems in:** `<root>/<Artist - Title>/vocals.wav`, `drums.wav`, `bass.wav`,
-  `other.wav` (or `no_vocals.wav`). MP3/WAV/FLAC etc. are loaded via librosa.
-- **Tempo/key detection:** optional MusicBrainz/AcousticBrainz lookup; otherwise
-  ID3 `TBPM`/`TKEY`, folder-name `[NNN BPM] [Key]` hints, drum-stem tempo, and
-  vocal-stem key estimation (`pyin` note histogram + chroma cross-vote).
-- **Beat grid:** existing `*_vocal_song_labels.txt` marker files are the source
-  of truth; otherwise drum-stem beat/downbeat extraction (`bar_grid.py`).
-- **Pairing:** Camelot same/adjacent/relative keys or ±1–2 semitone shifted
-  tonics; tempo stretch limit configurable (default 6 % CLI, 25 % allowed).
-- **Vocal placement (`arrangement.py`):** each vocal phrase keeps its pickup
-  offset, is anchored on the target's 16th-note grid and chord-locked within
-  ±`search_bars` bars using transposed bar-chord similarity; optional bar-by-bar
-  time-stretch (off with `--no-warp`). Vocal is pitch-shifted by plan shift.
-- **Mix:** presence-band spectral ducking only on the melodic `other` stem,
-  115 Hz zero-phase vocal HPF, +3 dB vocal gain match.
-- **Scoring (0–100):** harmonic, rhythm, spectral sub-scores (chroma, key,
-  roughness, phase consistency, mask overlap, loudness, DR).
-- **Tape effects:** `warm_cassette`, `vintage_reel`, `dusty_drifter`,
-  `overdriven_crush`, `vaporwave_slowdown` (approximations).
-- **Word/phoneme grid alignment (`word_alignment.py`):** Whisper word
-  timestamps → 16th-note grid snapping with ≥0.18-beat gaps, 8 ms Hann taper +
-  30 ms release + 0.90 peak normalise (adapted from the Cheney Musical
-  word-slice method).
-- **Drift DJ Zero export (`zero_export.py`):** 44.1 kHz stereo WAV with ID3
-  tags (TBPM/TKEY), Zero `zero.db` (SDK schema: song/audio/catalog/performance/
-  curation/cuepoints/playlist), Rekordbox XML, manifest. See
-  [`docs/ZERO_EXPORT.md`](docs/ZERO_EXPORT.md).
+- Python 3.10 or newer
+- One folder per song with Demucs stems:
+
+```
+<root>/<Artist - Title>/
+    vocals.wav  drums.wav  bass.wav  other.wav
+```
+
+`no_vocals.wav` works in place of `drums.wav` + `bass.wav` + `other.wav`. Any format `librosa` can load works (WAV, MP3, FLAC).
+- Optional: `openai-whisper` for `generate-markers`.
+- Optional: `mutagen` for reading and writing ID3 `TBPM` / `TKEY` tags (included in `requirements.txt`).
 
 ## Install
 
 ```bash
+git clone https://github.com/pinklightultra/camelot-mashup-engine.git
+cd camelot-mashup-engine
 python -m pip install -r requirements.txt
 ```
 
-Optional: `openai-whisper` (CUDA) for `generate-markers`.
+Install the console entry points (optional):
 
-## Use
+```bash
+python -m pip install -e .
+```
 
-### Portable desktop app
+`camelot-mashup` then runs `cli.py`, `camelot-mashup-gui` runs `app.py`, and `camelot-mashup-zero` runs `zero_export.py`.
+
+## Quick start
+
+### Desktop app
+
+Run:
 
 ```bash
 python app.py
 ```
 
-Pick a stems folder → **Analyze** → select vocal and instrumental songs →
-**Render mashup** (optionally exports the Zero package automatically).
+1. Click **Browse…** next to Stems folder and select the folder that holds one subfolder per song. Click **Analyze**. The song list fills with BPM, key and source columns.
+2. Pick a vocal song and an instrumental song from the drop-downs.
+3. Set Max stretch %, Duck dB, Stem mode, No bar warp, Tape variant, and whether to export a Drift DJ Zero package.
+4. Click **Render mashup**. Progress and results print in the log panel.
 
 ### CLI
 
-```bash
-# analyze songs (write .analysis.json sidecars)
-python camelot_mashup.py analyze <stems-root> --no-db --write-sidecars
+`cli.py` wraps every command. After `pip install -e .` the same commands work as `camelot-mashup`.
 
-# score & render pairs (clean mix + optional Zero export)
-python camelot_mashup.py score <stems-root> \
+```bash
+# Analyze stems (write .analysis.json sidecars for reuse)
+python cli.py analyze <stems-root> --no-db --write-sidecars
+
+# Score compatible pairs and render mixes
+python cli.py score <stems-root> \
   --max-stretch-pct 25 --no-db --no-warp \
   --render-dir out --variant warm_cassette --top 10 \
   --zero-export-dir out/zero_export
 
-# standalone Zero export of a rendered WAV
-python zero_export.py --render mix.wav --analysis inst.analysis.json \
-  --outdir out/zero_export --title "A x B" --artist "A x B" \
-  --id3-source original_track.mp3
+# Export one existing render for Drift DJ Zero
+python cli.py zero-export --render mix.wav --analysis inst.analysis.json \
+  --outdir out/zero_export --title "A x B" --artist "A x B"
 
-# generate Whisper bar/VOX markers (optional, needs openai-whisper)
-python camelot_mashup.py generate-markers <stems-root> --whisper-model base
+# Generate Whisper bar and VOX markers (needs openai-whisper)
+python cli.py generate-markers <stems-root> --whisper-model base
+
+# Launch the desktop app
+python cli.py gui
 ```
 
-`--stem-mode`: `vocal_on_inst` (default), `vocal_plus_drums`, `drum_swap`,
-`auto`. `--no-duck` disables spectral ducking. `--no-warp` disables bar-by-bar
-time-stretch (recommended when warp causes audible artefacts).
+`python cli.py <command> --help` prints the options for that command. [docs/CLI.md](docs/CLI.md) lists every flag and example.
+
+## Stems layout
+
+Each song is a folder named `Artist - Title`:
+
+```
+<stems-root>/
+  Artist A - Song One/
+    vocals.wav  drums.wav  bass.wav  other.wav
+  Artist B - Song Two/
+    vocals.wav  drums.wav  bass.wav  other.wav
+```
+
+A song folder needs `vocals` plus either `no_vocals` or `other`. `--stem-mode` selects which stems form the backing:
+
+| Mode | Backing |
+|---|---|
+| `vocal_on_inst` (default) | instrumental song's `drums` + `bass` + `other` |
+| `vocal_plus_drums` | instrumental's `bass` + `other`, plus warped drums from the vocal song |
+| `drum_swap` | instrumental's `bass` + `other` + its own vocal, plus warped drums from the vocal song |
+| `auto` | falls back to `vocal_on_inst` |
+
+## How analysis works
+
+BPM and key come from the first available source:
+
+1. MusicBrainz / AcousticBrainz, when `--no-db` is not set and artist/title match.
+2. ID3 `TBPM` and `TKEY` on the stem files. `TKEY` accepts Camelot codes (`6A`) or musical names (`Gm`, `F#m`, `Abmin`).
+3. Folder-name tags: `[152 BPM]` and `[G#m 1A]`.
+4. Drum-stem tempo detection and vocal-stem key estimation (pyin note histogram plus chroma cross-vote).
+
+Beat grid:
+
+- `*_vocal_song_labels.txt` markers win when present.
+- Otherwise the grid comes from the drum stem: beat tracking plus kick/snare/chord-flux scoring for the downbeat phase.
+
+Vocal segments use RMS activity first, with pyin voiced frames as a fallback when RMS finds nothing.
+
+## Placement, mix and scoring
+
+- Each vocal phrase keeps its pickup offset relative to its source downbeat, snaps to the target 16th-note grid, and searches ±`search_bars` target bars for the best transposed bar-chord match.
+- The vocal is pitch-shifted by the plan's `shift_semitones`.
+- `--no-warp` disables bar-by-bar time stretching. Large stretches with warp can add audible artefacts.
+- Ducking attenuates only the melodic `other` stem in 300-3500 Hz while the vocal is active. The vocal gets a 115 Hz zero-phase high-pass and is gain-matched to about +3 dB over the backing in active regions.
+- Total score is 0-100: harmonic (chroma, key clarity, roughness), rhythm (phase consistency, stretch), spectral (mask overlap, loudness balance, dynamic range). Output includes `chord_prog_sim`, `placement_mode`, `backing_mode`, `voc_minus_inst_dB`.
+- Tape variants (`warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`) are DSP approximations.
+
+## Drift DJ Zero export
+
+`zero_export.py` writes a package for the Drift DJ Zero (`drift-dj/zero-sdk`):
+
+- `<name>.wav`: 44.1 kHz stereo PCM_16 with ID3 `TBPM`, `TKEY`, `TIT2`, `TPE1`, `TALB`, `TCON`, `TDRC`, `COMM`.
+- `zero.db`: SQLite library using the SDK schema: song, audio, catalog, performance, curation, cuepoints, playlist, link tables, `Menu_Query`.
+- `rekordbox.xml`: Rekordbox-style XML with `TRACK`, `TEMPO`, `POSITION_MARK` cuepoints and a playlist.
+- `manifest.json`: BPM, key enum, grid start sample, cuepoints, checksum, device path.
+
+BPM and key precedence: explicit flags, then ID3 `TBPM` / `TKEY`, then downbeat linear fit and analysis key. `grid_residual_median_ms` and `grid_residual_max_ms` in the manifest show how well the detected downbeats match the constant-BPM grid. Large residuals mean beat sync will drift.
+
+[docs/ZERO_EXPORT.md](docs/ZERO_EXPORT.md) lists the SDK field mapping and device install steps.
 
 ## Portable build
 
@@ -86,45 +139,54 @@ time-stretch (recommended when warp causes audible artefacts).
 .\build_portable.ps1
 ```
 
-Produces `dist\CamelotMashupEngine\CamelotMashupEngine.exe` and
-`dist\CamelotMashupEngine-win64.zip`. Requires PyInstaller (installed by the
-script). GitHub Actions workflow `.github/workflows/build-windows.yml` runs
-tests and builds/uploads this zip on push.
+The script installs requirements and PyInstaller, runs the test suite (the build stops on failure), then builds:
+
+- `dist\CamelotMashupEngine\CamelotMashupEngine.exe`: desktop app
+- `dist\CamelotMashupCLI\CamelotMashupCLI.exe`: CLI
+- `dist\CamelotMashupEngine-win64.zip`: both folders
+
+The GitHub Actions workflow lives at `docs/ci/build-windows.yml`. Copy it to `.github/workflows/build-windows.yml` and push with a token that has `workflow` scope to enable CI builds.
 
 ## Tests
+
+Run all tests:
+
+```bash
+python run_tests.py
+```
+
+or:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The suite covers drum tempo, vocal key, markers, pairing rules, scoring,
-chord-locked placement, spectral ducking, tape renders, word alignment, and
-Zero export (WAV format, ID3, beatgrid math, zero.db schema, Rekordbox XML).
+The suite covers drum tempo, vocal key, marker parsing, pairing rules, scoring, chord-locked placement, spectral ducking, tape renders, word alignment, Zero export format, ID3 handling, beat-grid math, `zero.db` schema, and Rekordbox XML.
 
-## Files
+## Project layout
 
-| File | Purpose |
-|------|---------|
-| `camelot_mashup.py` | Engine + CLI (`analyze` / `score` / `generate-markers`) |
-| `arrangement.py` | Chord-locked vocal placement + backing/duck assembly |
+| Path | Content |
+|---|---|
+| `cli.py` | Unified command line interface |
+| `app.py` | Tkinter desktop app |
+| `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
+| `arrangement.py` | Chord-locked vocal placement and backing/duck assembly |
 | `bar_grid.py` | Beat/downbeat extraction, bar-chord matrix, bar-by-bar warp |
 | `mix_dsp.py` | Vocal HPF, presence-band ducking, reference mastering |
 | `word_alignment.py` | 16th-grid word alignment, taper/slice, metrics |
-| `zero_export.py` | Drift DJ Zero export (WAV + ID3, zero.db, Rekordbox XML) |
-| `whisper_bar_grid.py` | Whisper transcription → bar grid + VOX markers |
-| `app.py` | Tkinter portable desktop app |
-| `docs/ZERO_EXPORT.md` | Zero SDK format notes and export instructions |
-| `tests/` | Unit + integration tests |
+| `zero_export.py` | Drift DJ Zero export (WAV + ID3, `zero.db`, Rekordbox XML) |
+| `whisper_bar_grid.py` | Whisper transcription to bar grid and VOX markers |
+| `docs/` | CLI reference, Zero export notes, CI workflow template |
+| `tests/` | Unit and integration tests |
 
-## Caveats
+## Limits
 
-- Pair scoring curves are calibrated from the original notes, not bit-identical.
-- Tape variants are DSP approximations.
-- Word alignment module expects **downbeat (bar-start)** times for its 16th
-  grid; pass `beats[::4]` if you only have a beat grid.
-- Zero export targets the public SDK; verify paths on hardware (`/media/usb0`
-  mount assumption, Developer → Install Library flow).
+- Scoring curves are calibrated to the original notes, not bit-identical.
+- Tape variants are approximations.
+- `word_alignment.py` expects downbeat (bar start) times. Pass `beats[::4]` when you only have a beat grid.
+- Beat tracking can drift on live drums. Check `grid_residual_*` in the Zero manifest.
+- The Zero export follows the public SDK and has not been tested on physical hardware. The default `/media/usb0/ZeroMashups` device path is configurable.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

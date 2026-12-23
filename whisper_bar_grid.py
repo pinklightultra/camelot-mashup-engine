@@ -10,11 +10,11 @@ For songs without existing *_vocal_song_labels.txt marker files:
 Output format (tab-separated, one per line):
     start_time\tend_time\tlabel
     where label is one of:
-    - "PHRASE16 Bar N" — start of a 16-bar phrase
-    - "PHRASE8 Bar N" — start of an 8-bar phrase
-    - "Bar N" — every bar boundary
+    - "PHRASE16 Bar N": start of a 16-bar phrase
+    - "PHRASE8 Bar N": start of an 8-bar phrase
+    - "Bar N": every bar boundary
     - "VOX: vocal enters bar N beat M, pickup starts beat X.Y of bar Z"
-      — vocal entry with bar/beat/pickup detail
+      : vocal entry with bar/beat/pickup detail
 
 The bar grid and VOX entries are the alignment ground truth used by
 camelot_mashup.py for downbeat/pickup-preserving vocal placement.

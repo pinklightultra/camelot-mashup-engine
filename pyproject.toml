@@ -18,11 +18,13 @@ dependencies = [
 ]
 
 [project.scripts]
-camelot-mashup = "camelot_mashup:main"
-# zero-export is also provided as a module: python -m zero_export ...
+camelot-mashup = "cli:main"
+camelot-mashup-gui = "app:main"
+camelot-mashup-zero = "zero_export:_main"
 
 [tool.setuptools]
 py-modules = [
+    "cli",
     "camelot_mashup",
     "arrangement",
     "bar_grid",
