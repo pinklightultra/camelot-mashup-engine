@@ -49,6 +49,49 @@ Twelve tracks were selected. Three downloads failed because the available YouTub
 - case_12 (Lights Please): the downloaded YouTube video runs 266 s against 241 s for the acapella, so it may be a different edit. The tempo label also does not sit at a half or double ratio of the prediction (83 against 112).
 - Key detection is the weaker side. The engine's key path is tuned for a vocal stem with sustained pitch; rap vocals have speech-like pitch contours and a sparse pitch histogram. Several misses land one or two Camelot steps or a relative mode away.
 
+## Aligned-pair check
+
+To remove edit and offset differences, each Juesswork acapella was time-aligned to the original instrumental:
+
+1. DTW (chroma-CENS) maps the acapella to the instrumental's vocal stem timeline.
+2. The acapella is warped onto the instrumental timeline, then both sides are trimmed to the same first and last instrumental downbeat. Sample 0, length, beat grid and cue points (`Bar 1`, `Bar 9`, ..., `End`) are identical for the acapella and instrumental.
+3. `analyze_song(use_db=False)` runs blind on the trimmed pair stems. No ID3, filename or database hints.
+
+| Case | Grid BPM | Pred BPM | dBPM | Tag BPM | First downbeat s | Downbeats | Pred key | Tag key |
+|---|---:|---:|---:|---:|---:|---|---|---|
+| case_01 | 149.79 | 152 | +2.2 | 150 | 1.486 | 112/113 | 1B | 2A |
+| case_02 | 126.05 | 123 | -3.0 | 126 | 0.0 | 86/87 | 5A | 3B |
+| case_03 | 106.56 | 108 | +1.4 | 106 | 0.0 | 67/67 | 4B | 3B |
+| case_05 | 101.83 | 103 | +1.2 | 101 | 0.0 | 86/87 | 9A | 1B |
+| case_06 | 112.35 | 112 | -0.3 | 112 | 0.0 | 116/117 | 12A | 9B |
+| case_07 | 149.80 | 152 | +2.2 | 150 | 0.0 | 129/129 | 10B | 10B |
+| case_08 | 123.05 | 123 | -0.0 | 123 | 0.0 | 103/104 | 3A | 2B |
+| case_10 | 107.67 | 108 | +0.3 | 108 | 0.557 | 97/97 | 1B | 11A |
+| case_12 | 111.14 | 112 | +0.9 | 83 | 0.209 | 114/115 | 9B | 9B |
+
+| Metric | Score |
+|---|---:|
+| BPM within ±2 of Juesswork tag | 7/9 = 78% |
+| BPM within ±1 of shared grid BPM | 4/9 = 44% |
+| First downbeat at 0.0 s | 6/9 |
+| Downbeat count within 1 of shared grid | 9/9 |
+| Key exact vs tag | 2/9 = 22% |
+| Key Camelot-compatible vs tag | 3/9 = 33% |
+
+Additional key runs on the same cases:
+
+| Input | Key exact | Key compatible |
+|---|---:|---:|
+| Demucs vocal stem aligned to acapella | 3/9 = 33% | 5/9 = 56% |
+| Raw Juesswork acapella | 2/9 = 22% | 3/9 = 33% |
+| Blind full stems (original run) | 3/9 = 33% | 4/9 = 44% |
+
+Findings:
+
+- Aligning start/end and cue points does not improve key accuracy. The key estimator (`vocal_key` pyin histogram plus chroma cross-vote) is the weak side on rap and pop vocals regardless of whether the input is a clean acapella or a Demucs stem.
+- BPM agrees with the tag in 7 of 9 cases. The engine's reported BPM (`drum_tempo`, integer) and its downbeat grid (`extract_beat_grid`, median downbeat spacing) differ by 0.3-3.0 BPM, so the reported BPM and the exported beat grid are not exactly the same tempo.
+- Downbeat grid phase is preserved after trimming: first detected downbeat is 0.0 s in 6 of 9 cases and within 1.5 s in the rest; downbeat counts match the shared grid within 1 bar in all 9 cases.
+
 ## Files and reproducibility
 
 The control metadata comes from the Juesswork stash on this machine. The downloaded audio and the `blind_key.json` mapping are not committed because the tracks are copyrighted. The steps above reproduce the run with any local copy of the stash and `yt-dlp`, Demucs, and the Python dependencies in `requirements.txt`.
