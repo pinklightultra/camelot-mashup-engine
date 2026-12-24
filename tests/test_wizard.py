@@ -96,7 +96,7 @@ class TestWizardFlow(unittest.TestCase):
 
     def test_default_walkthrough_end_to_end(self):
         out = []
-        answers = ["", str(self.root), "", "", "", "", "", ""]
+        answers = ["", "", str(self.root), "", "", "", "", "", ""]
         rc = wizard.run_wizard(scripted(answers, out), out.append)
         text = "\n".join(out)
         self.assertEqual(rc, 0, text[-2000:])
@@ -108,6 +108,8 @@ class TestWizardFlow(unittest.TestCase):
         self.assertTrue((render_dir / "scores.csv").exists())
         self.assertTrue((render_dir / "zero_export" / "zero.db").exists())
         self.assertTrue((render_dir / "zero_export" / "manifest.json").exists())
+        self.assertIn("What do you want to do?", text)
+        self.assertIn("Full walkthrough", text)
         self.assertIn("Tape saturation is off by default", text)
         self.assertIn("It is separate from saturation", text)
         self.assertIn("Post-mix paths: clean writes _CLEAN.wav with no tape distortion", text)
@@ -119,6 +121,7 @@ class TestWizardFlow(unittest.TestCase):
         out = []
         custom_render = self.base / "custom_renders"
         answers = [
+            "",                   # full walkthrough
             "1",                  # stems mode
             str(self.root),
             "n",                  # skip analysis
@@ -157,6 +160,7 @@ class TestWizardFlow(unittest.TestCase):
             return 0
 
         answers = [
+            "",                  # full walkthrough
             "stems", str(self.root),
             "n",                 # skip analysis
             "y",                 # run restoration
@@ -189,6 +193,7 @@ class TestWizardFlow(unittest.TestCase):
             calls.append(list(args))
             return 0
         answers = [
+            "",                  # full walkthrough
             "separate",
             str(audio_in),
             "demucs",
@@ -219,18 +224,74 @@ class TestWizardFlow(unittest.TestCase):
         self.assertIn("wizard cancelled", "\n".join(out))
 
         out2 = []
-        answers = ["stems", str(self.root), "n", "n", "", "n"]
+        answers = ["", "stems", str(self.root), "n", "n", "", "n"]
         with mock.patch.object(wizard, "run_command", side_effect=AssertionError("must not run")):
             rc2 = wizard.run_wizard(scripted(answers, out2), out2.append)
         self.assertEqual(rc2, 0)
         self.assertIn("Cancelled.", "\n".join(out2))
+
+    def test_task_analyze_only(self):
+        out, calls = [], []
+        with mock.patch.object(wizard, "run_command", side_effect=lambda a: (calls.append(list(a)), 0)[1]):
+            rc = wizard.run_wizard(scripted(["analyze", str(self.root), "", ""], out), out.append)
+        text = "\n".join(out)
+        self.assertEqual(rc, 0, text[-1200:])
+        self.assertEqual(calls, [["analyze", str(self.root), "--no-db", "--write-sidecars"]])
+        self.assertIn("Done. Sidecars", text)
+        self.assertNotIn("Step: Score and render", text)
+
+    def test_task_separate_only(self):
+        out, calls = [], []
+        audio_in = self.base / "song.mp3"
+        audio_in.write_bytes(b"")
+        with mock.patch.object(wizard, "run_command", side_effect=lambda a: (calls.append(list(a)), 0)[1]):
+            rc = wizard.run_wizard(scripted(["separate", str(audio_in), "", "", "", "", ""], out), out.append)
+        text = "\n".join(out)
+        self.assertEqual(rc, 0, text[-1200:])
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
+        self.assertEqual(args[:2], ["separate", str(audio_in)])
+        self.assertEqual(args[args.index("--backend") + 1], "audio-separator")
+        self.assertEqual(args[args.index("--model") + 1], "htdemucs.yaml")
+        self.assertIn("Done. Stems root:", text)
+
+    def test_task_restore_only_with_analyze_followup(self):
+        out, calls = [], []
+        with mock.patch.object(wizard, "run_command", side_effect=lambda a: (calls.append(list(a)), 0)[1]):
+            rc = wizard.run_wizard(
+                scripted(["restore", str(self.root), "", "", "", "", "", ""], out), out.append)
+        text = "\n".join(out)
+        self.assertEqual(rc, 0, text[-1200:])
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(calls[0][:2], ["restore", str(self.root)])
+        self.assertEqual(calls[0][calls[0].index("--preset") + 1], "dereverb")
+        self.assertEqual(calls[0][calls[0].index("--stems") + 1], "vocals")
+        restored_root = calls[0][calls[0].index("--output-dir") + 1]
+        self.assertTrue(restored_root.endswith("stems_RESTORED"))
+        self.assertEqual(calls[1], ["analyze", restored_root, "--no-db", "--write-sidecars"])
+        self.assertIn("Restored root:", text)
+        self.assertIn("Analyze the restored root now?", text)
+
+    def test_task_score_only(self):
+        out, calls = [], []
+        with mock.patch.object(wizard, "run_command", side_effect=lambda a: (calls.append(list(a)), 0)[1]):
+            rc = wizard.run_wizard(scripted(["score", str(self.root), "", "", ""], out), out.append)
+        text = "\n".join(out)
+        self.assertEqual(rc, 0, text[-1200:])
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
+        self.assertEqual(args[:2], ["score", str(self.root)])
+        self.assertEqual(args[args.index("--variant") + 1], "clean")
+        self.assertIn("--zero-export-dir", args)
+        self.assertNotEqual(args[args.index("--max-stretch-pct") + 1], None)
+        self.assertIn("Done. Outputs:", text)
 
     def test_cli_registration_and_help(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             rc = cli.main(["wizard", "--help"])
         self.assertEqual(rc, 0, err.getvalue())
-        self.assertIn("Interactive walkthrough", out.getvalue())
+        self.assertIn("Question-based walkthrough", out.getvalue())
         out2 = io.StringIO()
         with redirect_stdout(out2):
             rc2 = cli.main(["--help"])

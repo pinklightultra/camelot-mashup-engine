@@ -96,7 +96,7 @@ If you prefer a guided walkthrough with an explanation for every option and its 
 python cli.py wizard
 ```
 
-The wizard walks through stem isolation (optional), analysis, restoration (optional), scoring and rendering, and Zero export. It explains clean vs saturation, restoration vs saturation, stem modes, ducking, stretch limits and other options, shows the command it will run, and asks for confirmation before executing.
+The wizard first asks which task you want: full walkthrough, isolate stems, analyze, restore, or score/render. Each task asks only relevant questions with explanations and defaults. The full walkthrough covers stem isolation (optional), analysis, restoration (optional), scoring and rendering, and Zero export. It explains clean vs saturation, restoration vs saturation, stem modes, ducking, stretch limits and other options, shows the command it will run, and asks for confirmation before executing.
 
 ### 5. Desktop app
 

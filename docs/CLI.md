@@ -151,13 +151,23 @@ python cli.py generate-markers <stems-root> --whisper-model base --overwrite
 
 ## wizard
 
-Interactive walkthrough for new users. It asks whether you have a stems folder or full audio files to isolate, explains each option with its default, shows the resulting command, asks for confirmation, and prints the output locations.
+Question-based walkthrough for new users. It first asks which task you want, then asks only the relevant questions with an explanation and default for each option, shows the resulting command, asks for confirmation, and prints the output locations.
 
 ```bash
 python cli.py wizard
 ```
 
-Walkthrough steps:
+First question, **What do you want to do?**:
+
+| Task | What it asks and runs |
+|---|---|
+| Full walkthrough (default) | Start from stems or isolate full songs, analyze, optionally restore, score and render, optional Zero export |
+| Isolate stems from full songs | Input file/folder, audio-separator or Demucs backend, model or preset, model cache, output root; runs `separate` |
+| Analyze an existing stems folder | Stems root, online MusicBrainz lookup (default off), sidecar writing (default on); runs `analyze` |
+| Restore stems (denoise / de-reverb) | Stems root, preset, stems to restore, restored root; runs `restore`, then optionally analyzes the restored root |
+| Score, render and export | Stems root, online lookup, recommended defaults or custom options (stretch, duck, stem mode, warp, top N, render folder, clean vs saturation, Zero export, CSV); runs `score` |
+
+Full walkthrough details:
 
 1. Start from a stems folder or isolate full songs with `separate` (audio-separator or Demucs).
 2. Analyze stems: online MusicBrainz lookup (default off) and sidecar writing (default on).

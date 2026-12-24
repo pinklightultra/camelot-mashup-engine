@@ -32,9 +32,9 @@ Commands:
       audio-separator restoration models into <root>_RESTORED. This is
       separate from the saturation path (score --variant, _SATURATION_ files).
   wizard
-      Interactive walkthrough for stem isolation, analysis, optional
-      restoration, scoring/rendering (clean or saturation) and Zero export,
-      with an explanation for each option and its default.
+      Question-based walkthrough. Asks which task you want (full, separate,
+      analyze, restore, score), explains each option and default, shows the
+      command, and asks before running.
   config show | get KEY | set KEY VALUE | reset
       Show, read, change or remove persistent user options.
   doctor
