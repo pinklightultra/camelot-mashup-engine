@@ -179,6 +179,35 @@ The metric is available in Python as `restoration.quiet_suppression_metrics(orig
 
 This is a small objective check, not a quality verdict; listen to restored stems before committing to a preset.
 
+### Full-song Demucs chain check
+
+The same chain was run on a complete full-length track (Gnarls Barkley - Crazy, 178.05 s, 44.1 kHz stereo) rather than an excerpt:
+
+1. `python -m demucs -n htdemucs` on the full original mix produced `vocals.wav`, `drums.wav`, `bass.wav` and `other.wav` (about 17 s on a GTX 980 Ti).
+2. `python cli.py restore <stems-root> --preset dereverb --stems vocals` ran the MelBand RoFormer de-reverb (`dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt`, target stem `noreverb`) on the fresh Demucs vocal stem.
+
+| Metric | Full Demucs vocal stem | Restored |
+|---|---:|---:|
+| Frames / duration | 7,852,032 / 178.05 s | 7,852,032 / 178.05 s |
+| Quiet frame level | -42.69 dB | -61.51 dB (-18.82 dB) |
+| Active frame level | -14.20 dB | -15.25 dB (-1.05 dB) |
+| Relative quiet suppression | | -17.77 dB |
+| Envelope log correlation | | 0.8623 |
+| Peak | 0.978 | 0.8957 |
+| CPU runtime | | 961.5 s |
+
+The manifest recorded `post_path: restoration`, preset `dereverb`, restored stem `vocals`, copied stems `drums`, `bass`, `other`, and no saturation files. The vocal stem stayed sample-identical in length with no drift over the full song. A second full-length run on the older Demucs stem gave -16.9 dB relative quiet suppression and envelope correlation 0.873, consistent with this fresh run.
+
+Commands to reproduce with your own files:
+
+```bash
+python cli.py separate full_song.wav --output-dir my-stems --backend demucs --demucs-python C:\path\to\venv\python.exe
+python cli.py restore my-stems --preset dereverb --stems vocals
+python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
+```
+
+The audio files from this check are copyrighted and are not committed to the repository; only the measured results are recorded here.
+
 ## Why the split exists
 
 - Restoration bases decisions on a model of speech or music and removes noise or room sound. It belongs on isolated stems before tempo, key and chord analysis.
