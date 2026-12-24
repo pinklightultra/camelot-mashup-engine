@@ -208,11 +208,13 @@ Required failures print `[FAIL]` and exit `1`. Optional gaps print `[WARN]` and 
 
 ## gui
 
-Launch the Tkinter desktop app.
+Launch the Tkinter desktop app. The window has four sections: stems and output folders; vocal and instrumental song pickers; mix options with sliders (max tempo stretch %, vocal ducking depth, batch top pairs), a stem-mode picker, a post-mix path picker (clean by default or a saturation variant), checkboxes (bar-by-bar warp, sidecars, Zero export) and Zero folder/playlist fields; and actions for Analyze, Render mashup, Render top pairs (batch), Open output folder and Reset options. A progress bar, status label and log panel show progress and output paths.
 
 ```bash
 python cli.py gui
 ```
+
+The full user manual is [MANUAL.md](MANUAL.md).
 
 ## version
 

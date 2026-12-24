@@ -9,7 +9,7 @@ Persistent options are stored in a JSON file. Defaults apply when the file does 
 | 1 | `CAMELOT_MASHUP_CONFIG` environment variable when set |
 | 2 | `~/.camelot_mashup/config.json` |
 
-On Windows, `~` is your user folder, so the default is `C:\Users\<name>\.camelot_mashup\config.json`.
+On Windows, `~` is your user folder, so the default is `%USERPROFILE%\.camelot_mashup\config.json`.
 
 The file is read on every analysis run. Edits apply to the next command or app action without restarting.
 

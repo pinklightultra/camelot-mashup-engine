@@ -2,7 +2,7 @@
 
 Camelot Mashup Engine combines an acapella or vocal stem with a separate instrumental stem by musical key and tempo compatibility. It detects BPM, key, beat grid and vocal phrases, places each vocal phrase on the instrumental's beat grid, renders the mix, and exports Drift DJ Zero libraries.
 
-It works as a desktop app, a command line tool, or a Python library.
+It works as a desktop app, a command line tool, or a Python library. The full user manual is [docs/MANUAL.md](docs/MANUAL.md).
 
 ## What it does
 
@@ -104,10 +104,14 @@ The wizard first asks which task you want: full walkthrough, isolate stems, anal
 python app.py
 ```
 
-1. Click **Browse** next to Stems folder and pick the folder that contains one subfolder per song. Click **Analyze**.
-2. Select a vocal song and an instrumental song.
-3. Set max stretch %, duck dB, stem mode, bar warp and tape variant.
-4. Click **Render mashup**. Errors appear in a dialog and the log panel.
+The single window has four sections:
+
+1. **Stems and output folders.** Click **Browse** next to Stems folder, pick the folder that contains one subfolder per song, then click **Analyze**. Sidecars are written when the sidecar checkbox is on. Choose the Output folder with **Browse**.
+2. **Choose songs.** Pick a Vocal song and an Instrumental song, or click **Swap** to exchange them.
+3. **Mix and export options.** Use the **Max tempo stretch %** and **Vocal ducking depth (dB)** sliders, pick a **Stem mode** and the **Post-mix path** (`clean` by default, or an opt-in saturation variant), and tick the checkboxes for **Bar-by-bar time warp**, **Write analysis sidecars** and **Export Drift DJ Zero package**. Zero folder and playlist fields appear when Zero export is on.
+4. **Actions.** **Render mashup** renders the selected pair. **Render top pairs (batch)** scores every compatible pair and renders the top N pairs using the Batch top pairs slider. **Open output folder** opens the render folder. **Reset options** restores defaults from config.
+
+Progress shows in the bar and status label; commands, scores, DRIFT warnings and output paths appear in the log panel. Single renders write `_CLEAN.wav` or `_SATURATION_<variant>.wav`; Zero packages are built from the clean mix in `<output>\zero_export`.
 
 ### 5. Install as commands (optional)
 
@@ -273,7 +277,8 @@ The suite has four layers:
 | `tests/test_separation.py`, `test_restoration.py` | Stem isolation backends (mocked audio-separator and Demucs), restoration presets, manifests and post-path filename markers |
 | `tests/test_demucs_vocal_restoration.py` | All six restoration presets on synthetic Demucs vocal stems with quiet bleed, quiet-suppression metrics, copied-stem integrity and CLI path |
 | `tests/test_live_audio_separator.py` | Opt-in live tests against real audio-separator and cached models (skipped by default) |
-| `tests/test_wizard.py` | Wizard prompt validation, default walkthrough end to end, custom saturation/clean flow, separate/restore argument building and cancellation |
+| `tests/test_wizard.py` | Wizard prompt validation, task menu, per-task flows, default walkthrough, custom saturation/clean flow, argument building and cancellation |
+| `tests/test_app_logic.py` | Desktop app option defaults, post-path labels, batch command builder, log stream and window smoke test |
 | `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
@@ -315,7 +320,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `restoration.py` | Restoration post-isolation path and audio-separator model presets |
 | `post_paths.py` | Shared naming and manifest markers for restoration, saturation and clean paths |
 | `wizard.py` | Interactive CLI walkthrough with option explanations and confirmation |
-| `app.py` | Tkinter desktop app |
+| `app.py` | Tkinter single-window app with sliders, checkboxes and batch render |
 | `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
 | `arrangement.py` | Chord-locked vocal placement and backing/duck assembly |
 | `bar_grid.py` | Beat and downbeat extraction, bar-chord matrix, bar-by-bar warp |
@@ -323,7 +328,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `word_alignment.py` | 16th-grid word alignment, taper/slice, metrics |
 | `zero_export.py` | Drift DJ Zero export (WAV + ID3, `zero.db`, Rekordbox XML) |
 | `whisper_bar_grid.py` | Whisper transcription to bar grid and VOX markers |
-| `docs/` | Install guide, config reference, CLI reference, post-path guide, Zero export notes, benchmark |
+| `docs/` | User manual, install guide, config reference, CLI reference, post-path guide, Zero export notes, benchmark |
 | `tests/` | Unit, integration and regression tests |
 
 ## Limits

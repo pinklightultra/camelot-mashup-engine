@@ -38,7 +38,7 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
 | `config.py` | User config schema, validation, load and save |
 | `doctor.py` | Environment checks for onboarding |
 | `cli.py` | Unified CLI dispatch, config and doctor commands, error handling |
-| `app.py` | Tkinter desktop app |
+| `app.py` | Tkinter single-window desktop app with sliders, checkboxes and batch rendering; pure helpers testable without display |
 | `tests/` | Unit, integration and regression tests |
 
 ## Key invariants
@@ -83,6 +83,7 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
   - Demucs vocal-stem restoration: `test_demucs_vocal_restoration.py` (all six presets with a gate-style fake separator, quiet-suppression metric math, copied-stem hashes, CLI restore, no saturation artefacts).
   - Opt-in live models: `test_live_audio_separator.py` runs MDX separation and VR de-reverb on a synthetic clip when `CAMELOT_LIVE_AUDIO_SEPARATOR=1`; skipped by default so the normal suite needs no models or network. Model cache comes from `CAMELOT_LIVE_MODEL_DIR` or `separator_model_dir`.
   - Wizard: `test_wizard.py` covers prompt validation, the task menu, each task-only flow (separate, analyze, restore with analyze follow-up, score), the default end-to-end walkthrough, custom saturation flow, separate and restore argument building, EOF/cancel handling and CLI registration.
+  - Desktop app: `test_app_logic.py` covers option defaults from config, post-path labels, the batch command builder, the log stream and a Tk window smoke test that skips when no display is available.
   - End-to-end CLI: `test_integration.py` (analyze, score, clean and saturation renders, CSV, Zero export, config, doctor, error paths).
   - Golden checks: `test_regression.py` (analysis, score, triad key, slow-tempo grid, drift manifest, pair plan).
 - Do not weaken a regression assertion to make a change pass. If expected output changes intentionally, update the value and explain why in the commit message.

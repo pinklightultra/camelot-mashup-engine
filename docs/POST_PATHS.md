@@ -130,7 +130,7 @@ Rules for the saturation path:
 - Clean output files end `_CLEAN.wav`.
 - `render_manifest.json` in the render folder lists every file with `"post_path": "saturation"` or `"clean"`, the variant, rank, vocal and instrumental song names.
 - The Drift DJ Zero package is written from the clean mix (`*_CLEAN.wav`) with its own ID3 tags and beat grid. It is a separate export, not a restoration or saturation step.
-- The desktop app labels the control "Saturation variant:" and uses the same filename markers, including for Zero export filenames.
+- The desktop app labels the control "Post-mix path" (clean by default, or an opt-in saturation variant), writes the clean or saturation post file with the same filename markers, and exports the Zero package from the clean mix as `_CLEAN.wav` in `zero_export/`. Render top pairs (batch) uses the same markers and `render_manifest.json`.
 
 ## Live verification
 
