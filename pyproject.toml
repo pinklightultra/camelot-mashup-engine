@@ -34,6 +34,8 @@ py-modules = [
     "post_paths",
     "separation",
     "restoration",
+    "workflows",
+    "workflow_editor",
     "wizard",
     "camelot_mashup",
     "arrangement",

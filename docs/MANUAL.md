@@ -50,7 +50,7 @@ The single window is organized in four sections:
    - **Write .analysis.json sidecars when analyzing** checkbox: stores BPM, key, triad rankings, drift warnings and vocal phrases for reuse.
    - **Export Drift DJ Zero package** checkbox: writes 44.1 kHz stereo WAV with ID3 tags, `zero.db`, `rekordbox.xml` and `manifest.json`.
    - **Zero folder** and **Playlist**: device path stored in `zero.db` and playlist name.
-4. **Actions.** Render mashup renders the selected pair. Render top pairs (batch) scores all compatible pairs in the stems folder and renders the top N pairs. Open output folder opens the render folder. Reset options restores defaults from config. The progress bar and status show work in progress; the log panel shows commands, scores, DRIFT warnings and output paths.
+4. **Actions.** Render mashup renders the selected pair. Render top pairs (batch) scores all compatible pairs in the stems folder and renders the top N pairs. Open output folder opens the render folder. Workflow builder opens the visual workflow creator. Reset options restores defaults from config. The progress bar and status show work in progress; the log panel shows commands, scores, DRIFT warnings and output paths.
 
 Output behavior:
 
@@ -74,6 +74,35 @@ Every question shows an explanation and default. The wizard prints the command b
 
 Recommended defaults for scoring: max stretch 25%, duck 2.8 dB, stem mode `vocal_on_inst`, bar warp off, top 5, clean renders, CSV and Drift DJ Zero export.
 
+## Workflow presets, CLI scripting and visual builder
+
+Workflows chain engine steps into repeatable jobs. Categories are **Single File Process** and **Batch Process**. Subcategories are **Acapella**, **Instrumental**, **Restore**, **Analysis** and **Mashup**. Steps include `create_acapella`, `create_instrumental`, `full_stem_separation`, `analyze_stems`, `detect_bpm`, `detect_key`, `restore_stem` and `score_render`.
+
+List, inspect and run built-in presets:
+
+```bash
+python cli.py workflow list
+python cli.py workflow show batch-mashup-clean
+python cli.py workflow steps
+python cli.py workflow run single-acapella --input song.wav --output-dir out
+python cli.py workflow run batch-restore-vocals --input my-stems --output-dir out \
+  --set restore.preset=dereverb_light
+python cli.py workflow run batch-mashup-clean --input my-stems --output-dir out \
+  --set render.top=3 --set render.zero_export=false --dry-run
+```
+
+Flags: `--input`, `--output-dir`, `--model-dir`, repeatable `--set STEP.PARAM=VALUE`, `--dry-run`, `--json`. Export any preset to JSON with `workflow export`, validate with `workflow validate`, and run custom JSON files with `workflow run path.json`. Each run writes `workflow_run.json` with per-step status, timings, artifacts and errors.
+
+Visual workflow creator:
+
+```bash
+python cli.py workflow editor
+```
+
+Or click **Workflow builder** in the desktop app. The window has preset filters on the left, a draggable node canvas in the center, step add/remove/reorder and typed parameter fields on the right, and input/output paths with Dry run and Run workflow buttons. It uses the same workflow JSON format as the CLI.
+
+[docs/WORKFLOWS.md](WORKFLOWS.md) lists all built-in presets, step parameters, artifact paths and the workflow JSON schema.
+
 ## Direct CLI
 
 | Command | Purpose |
@@ -84,6 +113,7 @@ Recommended defaults for scoring: max stretch 25%, duck 2.8 dB, stem mode `vocal
 | `restore <root> [--preset PRESET] [--stems LIST] ...` | Restoration cleanup path for stems |
 | `zero-export --render WAV --analysis JSON --outdir DIR` | Export one render for Drift DJ Zero |
 | `generate-markers <root>` | Optional Whisper marker generation |
+| `workflow list\|show\|export\|validate\|steps\|run\|editor` | Workflow presets, scripting flags and visual builder |
 | `wizard` | Question-based walkthrough |
 | `config show|get|set|reset` | Persistent user options |
 | `doctor` | Environment and config checks |

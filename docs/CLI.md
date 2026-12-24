@@ -2,7 +2,7 @@
 
 `cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
 
-Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `wizard`, `config`, `doctor`, `gui`, `version`.
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `workflow`, `wizard`, `config`, `doctor`, `gui`, `version`.
 
 Defaults shown in the tables below come from `config` when a user config file exists. See [CONFIGURATION.md](CONFIGURATION.md). CLI flags always override config values.
 
@@ -149,6 +149,23 @@ python cli.py generate-markers <stems-root> --whisper-model base --overwrite
 | `--whisper-model NAME` | `base` | `tiny`, `base`, or `small` |
 | `--overwrite` | off | Replace existing marker files |
 
+## workflow
+
+Workflow presets, a small scripting engine with `--set` overrides, and a visual workflow builder. Categories: Single File Process, Batch Process. Subcategories: Acapella, Instrumental, Restore, Analysis, Mashup. Steps: create_acapella, create_instrumental, full_stem_separation, analyze_stems, detect_bpm, detect_key, restore_stem, score_render.
+
+```bash
+python cli.py workflow list [--category CAT] [--subcategory SUB] [--json]
+python cli.py workflow show <preset-or-file> [--json]
+python cli.py workflow export <preset-or-file> --out file.json
+python cli.py workflow validate <preset-or-file>
+python cli.py workflow steps [--json]
+python cli.py workflow run <preset-or-file> --input PATH --output-dir DIR \
+  [--model-dir DIR] [--set STEP.PARAM=VALUE ...] [--dry-run] [--json]
+python cli.py workflow editor [--file workflow.json] [--output-dir DIR]
+```
+
+Built-in presets: `single-acapella`, `single-instrumental`, `single-stems-analyze`, `single-restore-vocal`, `single-song-separate-restore`, `batch-acapellas`, `batch-instrumentals`, `batch-restore-vocals`, `batch-analyze`, `batch-mashup-clean`, `batch-mashup-saturation`. See [WORKFLOWS.md](WORKFLOWS.md) for the preset table, step parameters, artifacts, JSON schema and visual builder guide.
+
 ## wizard
 
 Question-based walkthrough for new users. It first asks which task you want, then asks only the relevant questions with an explanation and default for each option, shows the resulting command, asks for confirmation, and prints the output locations.
@@ -214,7 +231,7 @@ Launch the Tkinter desktop app. The window has four sections: stems and output f
 python cli.py gui
 ```
 
-The full user manual is [MANUAL.md](MANUAL.md).
+The app also has a Workflow builder button for the visual workflow creator. The full user manual is [MANUAL.md](MANUAL.md).
 
 ## version
 

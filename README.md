@@ -6,6 +6,7 @@ It works as a desktop app, a command line tool, or a Python library. The full us
 
 ## What it does
 
+- Chains capabilities into workflow presets by category (Single File Process, Batch Process) and subcategory (Acapella, Instrumental, Restore, Analysis, Mashup), with CLI `--set` overrides and a visual ComfyUI-style workflow builder.
 - Isolates stems from full songs with optional `python-audio-separator` (UVR MDX, VR, Demucs and RoFormer models) or a Demucs backend.
 - Keeps two post-isolation audio paths clearly separate: restoration (stem cleanup with audio-separator models) and saturation (creative tape variants on the final mix).
 - Analyzes songs with Demucs stems (`vocals`, `drums`, `bass`, `other`) or `no_vocals` mixes.
@@ -109,7 +110,7 @@ The single window has four sections:
 1. **Stems and output folders.** Click **Browse** next to Stems folder, pick the folder that contains one subfolder per song, then click **Analyze**. Sidecars are written when the sidecar checkbox is on. Choose the Output folder with **Browse**.
 2. **Choose songs.** Pick a Vocal song and an Instrumental song, or click **Swap** to exchange them.
 3. **Mix and export options.** Use the **Max tempo stretch %** and **Vocal ducking depth (dB)** sliders, pick a **Stem mode** and the **Post-mix path** (`clean` by default, or an opt-in saturation variant), and tick the checkboxes for **Bar-by-bar time warp**, **Write analysis sidecars** and **Export Drift DJ Zero package**. Zero folder and playlist fields appear when Zero export is on.
-4. **Actions.** **Render mashup** renders the selected pair. **Render top pairs (batch)** scores every compatible pair and renders the top N pairs using the Batch top pairs slider. **Open output folder** opens the render folder. **Reset options** restores defaults from config.
+4. **Actions.** **Render mashup** renders the selected pair. **Render top pairs (batch)** scores every compatible pair and renders the top N pairs using the Batch top pairs slider. **Open output folder** opens the render folder. **Workflow builder** opens the visual workflow creator. **Reset options** restores defaults from config.
 
 Progress shows in the bar and status label; commands, scores, DRIFT warnings and output paths appear in the log panel. Single renders write `_CLEAN.wav` or `_SATURATION_<variant>.wav`; Zero packages are built from the clean mix in `<output>\zero_export`.
 
@@ -131,6 +132,7 @@ camelot-mashup-gui
 | `separate <input>` | Isolate stems with `audio-separator` (default) or `demucs` into canonical song folders |
 | `restore <root>` | Restoration post path: clean isolated stems with audio-separator restoration models into `<root>_RESTORED` |
 | `generate-markers <root>` | Transcribe vocal stems with Whisper and write marker files |
+| `workflow` | Workflow presets (`list`, `show`, `export`, `validate`, `steps`, `run` with `--set` overrides, `editor`) |
 | `wizard` | Interactive walkthrough with explanations for every option and default |
 | `config show\|get\|set\|reset` | Read and change persistent options |
 | `doctor` | Check Python packages, optional tools and the config file |
@@ -279,6 +281,7 @@ The suite has four layers:
 | `tests/test_live_audio_separator.py` | Opt-in live tests against real audio-separator and cached models (skipped by default) |
 | `tests/test_wizard.py` | Wizard prompt validation, task menu, per-task flows, default walkthrough, custom saturation/clean flow, argument building and cancellation |
 | `tests/test_app_logic.py` | Desktop app option defaults, post-path labels, batch command builder, log stream and window smoke test |
+| `tests/test_workflows.py`, `test_workflow_editor.py` | Workflow preset registry, `--set` overrides, batch analyze/mashup runs, mocked separate/restore steps, CLI commands and visual editor helpers/window smoke |
 | `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
@@ -319,6 +322,8 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `separation.py` | Stem isolation with audio-separator (optional) or Demucs |
 | `restoration.py` | Restoration post-isolation path and audio-separator model presets |
 | `post_paths.py` | Shared naming and manifest markers for restoration, saturation and clean paths |
+| `workflows.py` | Built-in workflow presets, step engine, validation, CLI workflow commands |
+| `workflow_editor.py` | Visual Tkinter workflow builder with draggable nodes and parameter editor |
 | `wizard.py` | Interactive CLI walkthrough with option explanations and confirmation |
 | `app.py` | Tkinter single-window app with sliders, checkboxes and batch render |
 | `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
@@ -328,7 +333,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `word_alignment.py` | 16th-grid word alignment, taper/slice, metrics |
 | `zero_export.py` | Drift DJ Zero export (WAV + ID3, `zero.db`, Rekordbox XML) |
 | `whisper_bar_grid.py` | Whisper transcription to bar grid and VOX markers |
-| `docs/` | User manual, install guide, config reference, CLI reference, post-path guide, Zero export notes, benchmark |
+| `docs/` | User manual, install guide, config reference, CLI reference, workflow guide, post-path guide, Zero export notes, benchmark |
 | `tests/` | Unit, integration and regression tests |
 
 ## Limits

@@ -31,6 +31,11 @@ Commands:
       Restoration post-isolation path: clean isolated stems with
       audio-separator restoration models into <root>_RESTORED. This is
       separate from the saturation path (score --variant, _SATURATION_ files).
+  workflow list|show|export|validate|steps|run|editor
+      Workflow presets by category (Single File Process, Batch Process) and
+      subcategory (Acapella, Instrumental, Restore, Analysis, Mashup), a small
+      scripting engine with STEP.PARAM=VALUE overrides, and a visual workflow
+      creator (ComfyUI-style draggable node canvas).
   wizard
       Question-based walkthrough. Asks which task you want (full, separate,
       analyze, restore, score), explains each option and default, shows the
@@ -56,8 +61,8 @@ import traceback
 
 VERSION = "1.0.0"
 ENGINE_COMMANDS = ("analyze", "score", "generate-markers")
-ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "wizard", "gui",
-                                  "config", "doctor", "version")
+ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "workflow", "wizard",
+                                  "gui", "config", "doctor", "version")
 
 
 def usage() -> str:
@@ -138,6 +143,9 @@ def main(argv=None) -> int:
         if cmd == "restore":
             import restoration
             return restoration.main(rest)
+        if cmd in ("workflow", "workflows"):
+            import workflows
+            return workflows.main(rest)
         if cmd == "wizard":
             import wizard
             return wizard.main(rest)

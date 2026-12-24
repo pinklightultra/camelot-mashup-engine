@@ -142,7 +142,15 @@ Result: `out/renders/*.wav` for the best pairs and `out/zero_export/` with `zero
 python cli.py gui
 ```
 
-The window has Browse and Analyze buttons, vocal and instrumental pickers, sliders for max tempo stretch %, vocal ducking and batch top pairs, a stem-mode picker, a clean or saturation post-mix path picker, checkboxes for bar warp, sidecars and Zero export, plus Render mashup, Render top pairs (batch), Open output folder and Reset options buttons. See [MANUAL.md](MANUAL.md) for the full walkthrough.
+The window has Browse and Analyze buttons, vocal and instrumental pickers, sliders for max tempo stretch %, vocal ducking and batch top pairs, a stem-mode picker, a clean or saturation post-mix path picker, checkboxes for bar warp, sidecars and Zero export, plus Render mashup, Render top pairs (batch), Open output folder, Workflow builder and Reset options buttons. See [MANUAL.md](MANUAL.md) and [WORKFLOWS.md](WORKFLOWS.md) for the walkthroughs.
+
+Preset workflow example:
+
+```bash
+python cli.py workflow list
+python cli.py workflow run batch-analyze --input my-stems --output-dir workflow_output
+python cli.py workflow editor
+```
 
 4. Optional Whisper markers:
 

@@ -252,6 +252,7 @@ class MashupApp:
         self.batch_btn = ttk.Button(actions, text="Render top pairs (batch)", command=self._on_batch)
         self.batch_btn.pack(side="left", padx=6)
         ttk.Button(actions, text="Open output folder", command=self._open_out).pack(side="left", padx=6)
+        ttk.Button(actions, text="Workflow builder", command=self._open_workflow_builder).pack(side="left", padx=6)
         ttk.Button(actions, text="Reset options", command=self._reset_options).pack(side="left", padx=6)
         self.progress = ttk.Progressbar(actions, mode="indeterminate", length=160)
         self.progress.pack(side="right", padx=4)
@@ -311,6 +312,14 @@ class MashupApp:
     def _reset_options(self):
         self._apply_defaults(load_gui_config())
         self._log("Options reset to defaults.")
+
+    def _open_workflow_builder(self):
+        try:
+            import workflow_editor
+            workflow_editor.open_in_parent(
+                self.root, output_dir=self.out_var.get().strip() or "workflow_output")
+        except Exception as e:
+            messagebox.showerror("Workflow builder", str(e))
 
     # ------------------------------------------------------------ helpers
     def _log(self, msg: str):
