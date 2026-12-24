@@ -79,6 +79,7 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
   - Unit: `test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py`.
   - Config and onboarding: `test_config.py`, `test_doctor.py`.
   - Separation and restoration: `test_separation.py`, `test_restoration.py` (mocked audio-separator and Demucs, presets, manifests, post-path naming, error paths).
+  - Demucs vocal-stem restoration: `test_demucs_vocal_restoration.py` (all six presets with a gate-style fake separator, quiet-suppression metric math, copied-stem hashes, CLI restore, no saturation artefacts).
   - End-to-end CLI: `test_integration.py` (analyze, score, clean and saturation renders, CSV, Zero export, config, doctor, error paths).
   - Golden checks: `test_regression.py` (analysis, score, triad key, slow-tempo grid, drift manifest, pair plan).
 - Do not weaken a regression assertion to make a change pass. If expected output changes intentionally, update the value and explain why in the commit message.

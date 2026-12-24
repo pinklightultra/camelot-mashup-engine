@@ -175,6 +175,8 @@ Readings:
 - Denoise presets have almost no relative effect on Demucs vocal stems (0.0 to 0.3 dB suppression, envelope correlation 1.000). They are not a useful bleed or reverb cleanup step for these stems.
 - Active vocal level barely moved (active frame change -0.3 to +0.1 dB), so the measured change is concentrated in the quiet frames rather than overall loudness.
 
+The metric is available in Python as `restoration.quiet_suppression_metrics(original, restored)` and is covered by `tests/test_demucs_vocal_restoration.py`, which runs all six presets against synthetic Demucs vocal stems with quiet bleed using a deterministic fake separator.
+
 This is a small objective check, not a quality verdict; listen to restored stems before committing to a preset.
 
 ## Why the split exists

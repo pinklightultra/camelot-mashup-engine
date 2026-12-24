@@ -17,6 +17,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
 import config as cfgmod
 import post_paths
 from separation import SeparationError, import_audio_separator
@@ -90,6 +92,69 @@ def _pick_target_file(files, target_stem: str):
     raise RestorationError(
         f"could not pick restoration target stem {target_stem!r} from outputs: "
         f"{[p.name for p in paths]}")
+
+
+def _frame_rms_db(y, sr):
+    """Return (quiet_db, active_db, frame_rms) for 30 ms frames, 10 ms hop."""
+    import librosa
+    mono = np.mean(y, axis=1) if getattr(y, "ndim", 1) > 1 else y
+    mono = np.asarray(mono, dtype=np.float32)
+    if mono.size == 0:
+        return -240.0, -240.0, np.array([1e-9], dtype=np.float64)
+    fl = max(64, int(0.03 * sr))
+    hop = max(32, int(0.01 * sr))
+    r = librosa.feature.rms(y=mono, frame_length=fl, hop_length=hop)[0].astype(np.float64)
+    if not np.any(r > 1e-9):
+        r = np.array([1e-9], dtype=np.float64)
+    active = r[r >= np.percentile(r, 60)]
+    quiet = r[r <= np.percentile(r, 20)]
+
+    def db(x):
+        return 20.0 * np.log10(float(np.mean(x)) + 1e-12)
+
+    return db(quiet), db(active), r
+
+
+def quiet_suppression_metrics(original, restored, sr: int | None = None) -> dict:
+    """Compare quiet-frame versus active-frame level of a restored stem.
+
+    Arguments may be WAV paths or float arrays. Negative
+    `relative_quiet_suppression_db` means quiet frames (noise, bleed, reverb
+    tails) were attenuated more than active vocal frames. `envelope_log_corr`
+    is the correlation of log frame-RMS envelopes.
+    """
+    import soundfile as sf
+    if isinstance(original, (str, Path)) or isinstance(restored, (str, Path)):
+        y0, sr0 = sf.read(str(original), dtype="float32", always_2d=False)
+        y1, sr1 = sf.read(str(restored), dtype="float32", always_2d=False)
+        if sr is None:
+            sr = sr0
+    else:
+        if sr is None:
+            raise RestorationError("sr is required when comparing arrays")
+        y0 = np.asarray(original, dtype=np.float32)
+        y1 = np.asarray(restored, dtype=np.float32)
+    if int(sr) <= 0:
+        raise RestorationError("invalid sample rate")
+    q0, a0, r0 = _frame_rms_db(y0, sr)
+    q1, a1, r1 = _frame_rms_db(y1, sr)
+    n = min(len(r0), len(r1))
+    if n > 1:
+        corr = float(np.corrcoef(np.log(r0[:n] + 1e-9), np.log(r1[:n] + 1e-9))[0, 1])
+        if not np.isfinite(corr):
+            corr = 0.0
+    else:
+        corr = 0.0
+    return {
+        "sr": int(sr),
+        "frames_in": int(len(r0)), "frames_out": int(len(r1)),
+        "quiet_db_in": round(q0, 2), "quiet_db_out": round(q1, 2),
+        "active_db_in": round(a0, 2), "active_db_out": round(a1, 2),
+        "quiet_change_db": round(q1 - q0, 2),
+        "active_change_db": round(a1 - a0, 2),
+        "relative_quiet_suppression_db": round((q1 - q0) - (a1 - a0), 2),
+        "envelope_log_corr": round(corr, 4),
+    }
 
 
 def restore_audio(input_path, output_path, preset="dereverb", model=None, stem=None,

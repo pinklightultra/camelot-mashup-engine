@@ -260,6 +260,7 @@ The suite has four layers:
 |---|---|
 | `tests/test_config.py`, `test_doctor.py` | Configuration persistence, validation and environment checks |
 | `tests/test_separation.py`, `test_restoration.py` | Stem isolation backends (mocked audio-separator and Demucs), restoration presets, manifests and post-path filename markers |
+| `tests/test_demucs_vocal_restoration.py` | All six restoration presets on synthetic Demucs vocal stems with quiet bleed, quiet-suppression metrics, copied-stem integrity and CLI path |
 | `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
