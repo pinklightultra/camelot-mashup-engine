@@ -151,27 +151,29 @@ All presets and documented models were downloaded and run with audio-separator 0
 
 All restored roots had `post_path: restoration`, the copied `no_vocals.wav`, and no `*SATURATION*` files. The analyzed `htdemucs.yaml` stems produced `bpm=120.186 (DRUM_STEM)` and `key=8B (SINE_TRIAD+HARMONIC)` on the synthetic fixture. The full model set referenced here is about 6.9 GB; models are cached in `separator_model_dir` or audio-separator's default cache.
 
-### Acapella excerpt check
+### Vocal-stem check (Demucs)
 
-Three 8 s excerpts from Juesswork acapella files (Eminem - Without Me, Gnarls Barkley - Crazy, Rihanna - Diamonds) were run through all six restoration presets with audio-separator 0.49.1 on CPU. Each excerpt started at the first sustained vocal segment. No subjective listening test was done.
+Three 8 s excerpts from Demucs-separated vocal stems (`vocals.wav` produced by Demucs from the original full tracks: Eminem - Without Me, Gnarls Barkley - Crazy, Rihanna - Diamonds) were run through all six restoration presets with audio-separator 0.49.1 on CPU. This checks restoration on Demucs vocal stems, not on the Juesswork acapella files. Each excerpt started at the first sustained vocal segment of the Demucs stem. No subjective listening test was done.
 
-Metric: `relative quiet suppression dB` = (restored quiet RMS - original quiet RMS) - (restored active RMS - original active RMS) over 30 ms frames, where quiet is the lowest 20% of frames and active the top 40%. Negative values mean quiet frames, including noise and reverb tails, were attenuated more than the vocal; positive values mean the quiet level rose relative to the vocal. `Envelope corr` is the correlation of log frame-RMS envelopes between original and restored audio.
+Metric: `relative quiet suppression dB` = (restored quiet RMS - original quiet RMS) - (restored active RMS - original active RMS) over 30 ms frames, where quiet is the lowest 20% of frames and active the top 40%. Negative values mean quiet frames, including bleed, noise and reverb tails, were attenuated more than the vocal; positive values mean the quiet level rose relative to the vocal. `Envelope corr` is the correlation of log frame-RMS envelopes between original and restored audio.
 
 | Preset | Eminem suppression / corr | Gnarls Barkley suppression / corr | Rihanna suppression / corr |
 |---|---|---|---|
-| `denoise` | -0.7 dB / 0.999 | +3.9 dB / 0.875 | -0.0 dB / 1.000 |
-| `denoise_aggressive` | -0.7 dB / 0.999 | +3.9 dB / 0.873 | -0.0 dB / 1.000 |
-| `dereverb` | -5.3 dB / 0.985 | +0.0 dB / 0.724 | -4.0 dB / 0.385 |
-| `dereverb_light` | -5.4 dB / 0.986 | -0.8 dB / 0.777 | -3.3 dB / 0.374 |
-| `dereverb_echo` | -8.3 dB / 0.846 | -1.8 dB / 0.818 | +0.1 dB / 0.289 |
-| `dereverb_vr` | -4.5 dB / 0.994 | -0.5 dB / 1.000 | -1.5 dB / 0.990 |
+| `denoise` | -0.3 dB / 1.000 | -0.1 dB / 1.000 | -0.0 dB / 1.000 |
+| `denoise_aggressive` | -0.2 dB / 1.000 | -0.1 dB / 1.000 | -0.1 dB / 1.000 |
+| `dereverb` | -9.7 dB / 0.887 | -23.2 dB / 0.884 | -11.4 dB / 0.915 |
+| `dereverb_light` | -7.0 dB / 0.933 | -20.2 dB / 0.900 | -10.6 dB / 0.935 |
+| `dereverb_echo` | -22.0 dB / 0.747 | -24.7 dB / 0.828 | -12.0 dB / 0.911 |
+| `dereverb_vr` | -2.8 dB / 0.992 | -0.9 dB / 0.996 | -0.7 dB / 0.993 |
 
 Readings:
 
-- De-reverb models clearly attenuated quiet frames relative to the vocal on the Eminem and Rihanna excerpts, by 1.5 to 8.3 dB. `dereverb_vr` was fast (about 5 s per 8 s on CPU) and preserved the RMS envelope best (corr 0.990 to 1.000) with a smaller effect.
-- `dereverb_echo` was the most aggressive on Eminem (-8.3 dB) and also changed the envelope most (corr 0.846 on Eminem, 0.289 on Rihanna), so it needs a listening check before production use.
-- The denoise presets had almost no relative effect on Eminem and Rihanna, and on Gnarls Barkley they raised quiet-frame level by about 4 dB with envelope correlation 0.87. Do not use denoise on acapellas without checking the output.
-- Rihanna's de-reverb runs had low envelope correlation (0.37 to 0.39) on this sustained-vocal excerpt, so they alter the vocal dynamics noticeably even when quiet-frame suppression looks good.
+- On Demucs vocal stems, all four de-reverb presets remove a large amount of quiet-frame content relative to the vocal: 7.0 to 24.7 dB on Eminem and Gnarls Barkley, 10.6 to 12.0 dB on Rihanna for the RoFormer de-reverb models. This is consistent with removing instrumental bleed and reverb tails picked up by the Demucs vocal stem.
+- `dereverb_light` keeps slightly more envelope similarity than `dereverb` on all three stems (0.900 to 0.935 against 0.884 to 0.915) with 2 to 3 dB less suppression.
+- `dereverb_echo` is the most aggressive: -22.0 dB on Eminem, -24.7 dB on Gnarls Barkley, -12.0 dB on Rihanna, with lower envelope correlation (0.747 to 0.911). Check by ear before using it in a mix.
+- `dereverb_vr` is mild on Demucs stems (-0.7 to -2.8 dB), very fast (about 5 s per 8 s clip on CPU) and preserves the envelope best (corr 0.992 to 0.996).
+- Denoise presets have almost no relative effect on Demucs vocal stems (0.0 to 0.3 dB suppression, envelope correlation 1.000). They are not a useful bleed or reverb cleanup step for these stems.
+- Active vocal level barely moved (active frame change -0.3 to +0.1 dB), so the measured change is concentrated in the quiet frames rather than overall loudness.
 
 This is a small objective check, not a quality verdict; listen to restored stems before committing to a preset.
 
