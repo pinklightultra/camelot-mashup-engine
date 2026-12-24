@@ -33,6 +33,7 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
 | `separation.py` | Optional stem isolation backends: audio-separator and Demucs |
 | `restoration.py` | Restoration post-isolation path with audio-separator model presets |
 | `post_paths.py` | Shared filename and manifest markers for restoration, saturation and clean paths |
+| `wizard.py` | Interactive CLI walkthrough with option explanations and confirmation |
 | `whisper_bar_grid.py` | Optional Whisper marker generation |
 | `config.py` | User config schema, validation, load and save |
 | `doctor.py` | Environment checks for onboarding |
@@ -80,6 +81,8 @@ This file applies to work inside the Camelot Mashup Engine repository. It helps 
   - Config and onboarding: `test_config.py`, `test_doctor.py`.
   - Separation and restoration: `test_separation.py`, `test_restoration.py` (mocked audio-separator and Demucs, presets, manifests, post-path naming, error paths).
   - Demucs vocal-stem restoration: `test_demucs_vocal_restoration.py` (all six presets with a gate-style fake separator, quiet-suppression metric math, copied-stem hashes, CLI restore, no saturation artefacts).
+  - Opt-in live models: `test_live_audio_separator.py` runs MDX separation and VR de-reverb on a synthetic clip when `CAMELOT_LIVE_AUDIO_SEPARATOR=1`; skipped by default so the normal suite needs no models or network. Model cache comes from `CAMELOT_LIVE_MODEL_DIR` or `separator_model_dir`.
+  - Wizard: `test_wizard.py` covers prompt validation, the default end-to-end walkthrough, custom saturation flow, separate and restore argument building, EOF/cancel handling and CLI registration.
   - End-to-end CLI: `test_integration.py` (analyze, score, clean and saturation renders, CSV, Zero export, config, doctor, error paths).
   - Golden checks: `test_regression.py` (analysis, score, triad key, slow-tempo grid, drift manifest, pair plan).
 - Do not weaken a regression assertion to make a change pass. If expected output changes intentionally, update the value and explain why in the commit message.

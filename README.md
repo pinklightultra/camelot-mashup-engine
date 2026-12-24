@@ -88,7 +88,17 @@ Results:
 - `out/zero_export/`: `zero.db`, `rekordbox.xml`, `manifest.json` and 44.1 kHz WAVs with ID3 tags.
 - Add `--out out/scores.csv` to save the full score table.
 
-### 4. Desktop app
+### 4. Interactive wizard
+
+If you prefer a guided walkthrough with an explanation for every option and its default:
+
+```bash
+python cli.py wizard
+```
+
+The wizard walks through stem isolation (optional), analysis, restoration (optional), scoring and rendering, and Zero export. It explains clean vs saturation, restoration vs saturation, stem modes, ducking, stretch limits and other options, shows the command it will run, and asks for confirmation before executing.
+
+### 5. Desktop app
 
 ```bash
 python app.py
@@ -117,6 +127,7 @@ camelot-mashup-gui
 | `separate <input>` | Isolate stems with `audio-separator` (default) or `demucs` into canonical song folders |
 | `restore <root>` | Restoration post path: clean isolated stems with audio-separator restoration models into `<root>_RESTORED` |
 | `generate-markers <root>` | Transcribe vocal stems with Whisper and write marker files |
+| `wizard` | Interactive walkthrough with explanations for every option and default |
 | `config show\|get\|set\|reset` | Read and change persistent options |
 | `doctor` | Check Python packages, optional tools and the config file |
 | `gui` | Launch the desktop app |
@@ -261,11 +272,21 @@ The suite has four layers:
 | `tests/test_config.py`, `test_doctor.py` | Configuration persistence, validation and environment checks |
 | `tests/test_separation.py`, `test_restoration.py` | Stem isolation backends (mocked audio-separator and Demucs), restoration presets, manifests and post-path filename markers |
 | `tests/test_demucs_vocal_restoration.py` | All six restoration presets on synthetic Demucs vocal stems with quiet bleed, quiet-suppression metrics, copied-stem integrity and CLI path |
+| `tests/test_live_audio_separator.py` | Opt-in live tests against real audio-separator and cached models (skipped by default) |
+| `tests/test_wizard.py` | Wizard prompt validation, default walkthrough end to end, custom saturation/clean flow, separate/restore argument building and cancellation |
 | `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
 
 Tests use synthetic audio and temporary folders. `run_tests.py` points `CAMELOT_MASHUP_CONFIG` at a temporary path so your personal config cannot change test results.
+
+Optional live audio-separator tests are skipped by default. With the models cached (see [docs/INSTALL.md](docs/INSTALL.md)) run:
+
+```bash
+CAMELOT_LIVE_AUDIO_SEPARATOR=1 python -m unittest discover -s tests -p "test_live_audio_separator.py" -v
+```
+
+On Windows PowerShell set `$env:CAMELOT_LIVE_AUDIO_SEPARATOR = "1"` first. The live tests run MDX two-stem separation and VR de-reverb on a 5 s synthetic clip. They read the model cache from `CAMELOT_LIVE_MODEL_DIR` or `separator_model_dir`, and skip any test whose model file is missing.
 
 [docs/BENCHMARK.md](docs/BENCHMARK.md) records the double-blind BPM and key tests on the Juesswork acapella control set, including 9 hip-hop and 10 non-hip-hop tracks.
 
@@ -293,6 +314,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `separation.py` | Stem isolation with audio-separator (optional) or Demucs |
 | `restoration.py` | Restoration post-isolation path and audio-separator model presets |
 | `post_paths.py` | Shared naming and manifest markers for restoration, saturation and clean paths |
+| `wizard.py` | Interactive CLI walkthrough with option explanations and confirmation |
 | `app.py` | Tkinter desktop app |
 | `camelot_mashup.py` | Engine and `analyze` / `score` / `generate-markers` commands |
 | `arrangement.py` | Chord-locked vocal placement and backing/duck assembly |

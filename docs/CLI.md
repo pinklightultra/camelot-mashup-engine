@@ -2,7 +2,7 @@
 
 `cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
 
-Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `config`, `doctor`, `gui`, `version`.
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `wizard`, `config`, `doctor`, `gui`, `version`.
 
 Defaults shown in the tables below come from `config` when a user config file exists. See [CONFIGURATION.md](CONFIGURATION.md). CLI flags always override config values.
 
@@ -148,6 +148,25 @@ python cli.py generate-markers <stems-root> --whisper-model base --overwrite
 | `root` | required | Stems root |
 | `--whisper-model NAME` | `base` | `tiny`, `base`, or `small` |
 | `--overwrite` | off | Replace existing marker files |
+
+## wizard
+
+Interactive walkthrough for new users. It asks whether you have a stems folder or full audio files to isolate, explains each option with its default, shows the resulting command, asks for confirmation, and prints the output locations.
+
+```bash
+python cli.py wizard
+```
+
+Walkthrough steps:
+
+1. Start from a stems folder or isolate full songs with `separate` (audio-separator or Demucs).
+2. Analyze stems: online MusicBrainz lookup (default off) and sidecar writing (default on).
+3. Optional restoration path: preset (`dereverb`, `dereverb_light`, `denoise`, `denoise_aggressive`, `dereverb_echo`, `dereverb_vr`), stems to restore, restored root, and whether to score the restored root.
+4. Score and render: recommended defaults (max stretch 25%, duck 2.8 dB, vocal_on_inst, no bar warp, top 5, clean renders, CSV and Zero export) or custom answers for every option.
+5. Post-mix path: clean (default, no tape distortion) or opt-in saturation with a tape variant.
+6. Summary and confirmation before running, then output paths and a next-step hint.
+
+EOF (piped input ending) and Ctrl+C cancel cleanly with exit code 130. `python cli.py wizard --help` prints a short description.
 
 ## config
 

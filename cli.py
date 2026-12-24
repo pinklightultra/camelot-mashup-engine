@@ -31,6 +31,10 @@ Commands:
       Restoration post-isolation path: clean isolated stems with
       audio-separator restoration models into <root>_RESTORED. This is
       separate from the saturation path (score --variant, _SATURATION_ files).
+  wizard
+      Interactive walkthrough for stem isolation, analysis, optional
+      restoration, scoring/rendering (clean or saturation) and Zero export,
+      with an explanation for each option and its default.
   config show | get KEY | set KEY VALUE | reset
       Show, read, change or remove persistent user options.
   doctor
@@ -52,7 +56,7 @@ import traceback
 
 VERSION = "1.0.0"
 ENGINE_COMMANDS = ("analyze", "score", "generate-markers")
-ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "gui",
+ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "wizard", "gui",
                                   "config", "doctor", "version")
 
 
@@ -134,6 +138,9 @@ def main(argv=None) -> int:
         if cmd == "restore":
             import restoration
             return restoration.main(rest)
+        if cmd == "wizard":
+            import wizard
+            return wizard.main(rest)
         if cmd == "zero-export":
             import zero_export
             return zero_export._main(rest)

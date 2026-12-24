@@ -117,6 +117,8 @@ Result: `my-stems_RESTORED/<song>/` with restored vocals and unchanged copied st
 
 ## First run
 
+Guided option: run `python cli.py wizard` for an interactive walkthrough. It explains each option, asks for paths and choices, shows the command it will run, and prints the output folders. The manual steps below do the same thing.
+
 1. Analyze two songs:
 
 ```bash

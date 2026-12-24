@@ -1506,11 +1506,17 @@ def cmd_score(args):
               f'stretch={sc["stretch"]} shift={sc["shift_semitones"]}st ({sc["key_class"]}) '
               f'chordsim={sc["chord_prog_sim"]} mode={sc["placement_mode"]}')
     if args.out:
-        with open(args.out, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=fields)
-            w.writeheader()
-            w.writerows(rows)
-        print(f"wrote {len(rows)} rows -> {args.out}")
+        out_path = Path(args.out)
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=fields)
+                w.writeheader()
+                w.writerows(rows)
+        except OSError as e:
+            print(f"error: cannot write scores CSV {out_path}: {e}", file=sys.stderr)
+            return 2
+        print(f"wrote {len(rows)} rows -> {out_path}")
     if args.render_dir:
         outdir = Path(args.render_dir)
         outdir.mkdir(parents=True, exist_ok=True)
