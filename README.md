@@ -114,7 +114,7 @@ The single window has four sections:
 
 Progress shows in the bar and status label; commands, scores, DRIFT warnings and output paths appear in the log panel. Single renders write `_CLEAN.wav` or `_SATURATION_<variant>.wav`; Zero packages are built from the clean mix in `<output>\zero_export`.
 
-### 5. Install as commands (optional)
+### 6. Install as commands (optional)
 
 ```bash
 python -m pip install -e .
@@ -270,6 +270,8 @@ or:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+GitHub Actions runs the suite on Ubuntu with Python 3.10, 3.11 and 3.12, and runs the Windows build job.
 
 The suite has four layers:
 
