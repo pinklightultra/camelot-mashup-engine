@@ -45,6 +45,44 @@ class TestWorkflowEditorHelpers(unittest.TestCase):
         with self.assertRaises(workflows.WorkflowError):
             we.add_step_to_workflow(wf, "not_a_step")
 
+    def test_multichoice_param_editor(self):
+        wf = we.new_workflow("Bounce Flow", "Single File Process", "Mashup", "audio")
+        step = we.add_step_to_workflow(wf, "bounce_stems")
+        self.assertEqual(step["params"]["stems"], ["all"])
+        self.assertEqual(step["params"]["format"], "wav")
+        # Defaults are deep-copied per step so editing one step does not leak to another.
+        step2 = we.add_step_to_workflow(wf, "bounce_stems")
+        step2["params"]["stems"] = ["vocals"]
+        self.assertEqual(step["params"]["stems"], ["all"])
+        self.assertIn("stems=vocals", we.step_summary(step2))
+        if we.tk is None:
+            self.skipTest("Tkinter not available")
+        try:
+            root = we.tk.Tk()
+        except Exception as e:
+            self.skipTest(f"Tk display not available: {e}")
+        try:
+            root.withdraw()
+            editor = we.WorkflowEditorApp(root)
+            editor.add_type_var.set("bounce_stems")
+            editor._add_step()
+            root.update_idletasks()
+            self.assertEqual(editor.workflow["steps"][1]["type"], "bounce_stems")
+            checks = editor._param_vars["stems"]
+            self.assertEqual(set(checks), set(workflows.STEP_TYPES["bounce_stems"]["params"]["stems"]["choices"]))
+            self.assertTrue(checks["all"].get())
+            editor._param_vars["stems"]["all"].set(False)
+            root.update_idletasks()
+            editor._param_vars["stems"]["vocals"].set(True)
+            editor._param_vars["stems"]["drums"].set(True)
+            root.update_idletasks()
+            self.assertEqual(editor.workflow["steps"][1]["params"]["stems"], ["vocals", "drums"])
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+
     def test_editor_window_smoke(self):
         if we.tk is None:
             self.skipTest("Tkinter not available")

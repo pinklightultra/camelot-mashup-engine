@@ -13,7 +13,7 @@ You need:
 Optional extras:
 
 - `audio-separator` (`pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`) for `separate` and `restore`
-- `ffmpeg` on `PATH` if other programs need it. `separate` and `restore` also reuse a discovered ffmpeg via `FFMPEG_PATH`, PATH or the standard Jellyfin location, so audio-separator starts even when ffmpeg is not globally on PATH
+- `ffmpeg` on `PATH` for AAC stem-bounce export (`.m4a`) and as the MP3 fallback when libsndfile has no MP3 writer; WAV and FLAC mixdowns do not need it. `separate`, `restore` and `bounce` also reuse a discovered ffmpeg via `FFMPEG_PATH`, `CAMELOT_FFMPEG`, PATH or the standard Jellyfin location, so audio-separator starts even when ffmpeg is not globally on PATH
 - `openai-whisper` for `generate-markers`
 - `demucs` for the `separate --backend demucs` path. Use a separate virtual environment when you want the CUDA build of PyTorch.
 
@@ -114,6 +114,17 @@ python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
 ```
 
 Result: `my-stems_RESTORED/<song>/` with restored vocals and unchanged copied stems, plus `restoration.json`. No saturation DSP is applied in this path.
+
+### Optional stem bounce (mixtape mixdown)
+
+To sum selected stems from one song into a single mixdown:
+
+```bash
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums --output-dir out/mixdowns
+python cli.py bounce full_song.wav --stems vocals,other --format mp3 --output-dir out/mixdowns
+```
+
+Result: `out/mixdowns/<name>_MIXDOWN.wav` or `.mp3`, `.flac` or `.m4a` (AAC), plus `mixdown_manifest.json`. Add `--heal vocals=dereverb` or `--saturation drums=warm_cassette` for opt-in per-stem cleanup or saturation; a stem cannot use both. AAC and the MP3 ffmpeg fallback need ffmpeg.
 
 ## First run
 

@@ -2,7 +2,7 @@
 
 `cli.py` is the command line entry point. After `python -m pip install -e .`, use `camelot-mashup` instead. `python cli.py <command> --help` prints the same options.
 
-Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `workflow`, `wizard`, `config`, `doctor`, `gui`, `version`.
+Commands: `analyze`, `score`, `zero-export`, `generate-markers`, `separate`, `restore`, `bounce`, `workflow`, `wizard`, `config`, `doctor`, `gui`, `version`.
 
 Defaults shown in the tables below come from `config` when a user config file exists. See [CONFIGURATION.md](CONFIGURATION.md). CLI flags always override config values.
 
@@ -101,6 +101,36 @@ python cli.py restore my-stems --model UVR-De-Reverb-aufr33-jarredou.pth --stem 
 
 Result: `<root>_RESTORED/<song>/` with restored canonical stems, unchanged copied stems, `restoration.json` per song and `restoration_manifest.json` at the root. No tape or saturation DSP is applied. Point `analyze` or `score` at the restored root.
 
+## bounce
+
+Bounce selected stems into one mixdown. Give a song folder to read its stems as-is, a stems root to bounce every song folder into `<output-dir>/<song>/`, or a full song file to separate it first with the Camelot stem separator. Per-stem healing (restoration preset) and saturation (tape variant) are opt-in, separate post paths; a stem uses at most one of them.
+
+```bash
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums --output-dir out/mixdowns
+python cli.py bounce my-stems --stems all --format mp3 --output-dir out/mixdowns
+python cli.py bounce full-song.wav --stems vocals,other --format aac --output-dir out/mixdowns
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums \
+  --heal vocals=dereverb --saturation drums=warm_cassette --output-dir out/mixdowns
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `input` | required | Song folder with stems, stems root with song folders, or full song audio file to separate first |
+| `--output-dir DIR` | `mixdowns` | Output folder for mixdowns and `mixdown_manifest.json` |
+| `--stems LIST` | `all` | Comma list of `vocals`, `no_vocals`, `drums`, `bass`, `other`, or `all` (every stem present) |
+| `--heal MAP` | empty (off) | Per-stem restoration cleanup as `STEM=PRESET` pairs, for example `vocals=dereverb,drums=denoise`; `none` disables a stem |
+| `--saturation MAP` | empty (off) | Per-stem tape saturation as `STEM=VARIANT` pairs, for example `drums=warm_cassette`; `clean` or `none` disables a stem |
+| `--format NAME` | `wav` | `wav`, `mp3`, `flac` or `aac`; AAC writes an `.m4a` file |
+| `--name NAME` | source name | Output base name for one song or audio file |
+| `--backend NAME` | config `separation_backend` | `audio-separator` or `demucs` when the input is a full song file |
+| `--model NAME` | config `separation_model` | audio-separator model filename or Demucs model name |
+| `--preset NAME` | config `separation_preset` | audio-separator ensemble preset |
+| `--model-dir DIR` | config `separator_model_dir` | audio-separator model cache folder, also used for restoration models |
+| `--separation-format NAME` | `wav` | Separator temp output format when the input is a full song file: `wav` or `flac` |
+| `--demucs-python PATH` | current interpreter | Python executable with Demucs installed |
+
+Result: `<output-dir>/<name>_MIXDOWN.<ext>` with `mixdown_manifest.json` in the output root. A separated full song is written to `<output-dir>/separated/<name>/` with its `separation.json`. Healing presets are the restoration presets (`denoise`, `denoise_aggressive`, `dereverb`, `dereverb_light`, `dereverb_echo`, `dereverb_vr`); saturation variants are `warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`. The manifest records `post_path` per stem (`clean`, `restoration` or `saturation`), so healing and saturation stay distinct. AAC export requires ffmpeg; MP3 uses libsndfile and falls back to ffmpeg when libsndfile has no MP3 writer.
+
 ## zero-export
 
 Export one rendered WAV as a Drift DJ Zero package. Writes `zero.db`, `rekordbox.xml`, `manifest.json`, and a 44.1 kHz stereo PCM_16 WAV with ID3 tags into `--outdir`.
@@ -151,7 +181,7 @@ python cli.py generate-markers <stems-root> --whisper-model base --overwrite
 
 ## workflow
 
-Workflow presets, a small scripting engine with `--set` overrides, and a visual workflow builder. Categories: Single File Process, Batch Process. Subcategories: Acapella, Instrumental, Restore, Analysis, Mashup. Steps: create_acapella, create_instrumental, full_stem_separation, analyze_stems, detect_bpm, detect_key, restore_stem, score_render.
+Workflow presets, a small scripting engine with `--set` overrides, and a visual workflow builder. Categories: Single File Process, Batch Process. Subcategories: Acapella, Instrumental, Restore, Analysis, Mashup. Steps: create_acapella, create_instrumental, full_stem_separation, analyze_stems, detect_bpm, detect_key, restore_stem, score_render, bounce_stems.
 
 ```bash
 python cli.py workflow list [--category CAT] [--subcategory SUB] [--json]
@@ -164,7 +194,7 @@ python cli.py workflow run <preset-or-file> --input PATH --output-dir DIR \
 python cli.py workflow editor [--file workflow.json] [--output-dir DIR]
 ```
 
-Built-in presets: `single-acapella`, `single-instrumental`, `single-stems-analyze`, `single-restore-vocal`, `single-song-separate-restore`, `batch-acapellas`, `batch-instrumentals`, `batch-restore-vocals`, `batch-analyze`, `batch-mashup-clean`, `batch-mashup-saturation`. See [WORKFLOWS.md](WORKFLOWS.md) for the preset table, step parameters, artifacts, JSON schema and visual builder guide.
+Built-in presets: `single-acapella`, `single-instrumental`, `single-stems-analyze`, `single-restore-vocal`, `single-song-separate-restore`, `single-stem-mixdown`, `batch-acapellas`, `batch-instrumentals`, `batch-restore-vocals`, `batch-analyze`, `batch-mashup-clean`, `batch-mashup-saturation`, `batch-stem-mixdowns`, `batch-stems-mixdowns`. The `bounce_stems` step takes multichoice `stems` (`all`, `vocals`, `no_vocals`, `drums`, `bass`, `other`), per-stem `heal` and `saturation` maps, `format` (`wav`, `mp3`, `flac`, `aac`) and separator options. Multichoice parameters render as checkbox lists in the visual builder. See [WORKFLOWS.md](WORKFLOWS.md) for the preset table, step parameters, artifacts, JSON schema and visual builder guide.
 
 ## wizard
 
@@ -225,13 +255,13 @@ Required failures print `[FAIL]` and exit `1`. Optional gaps print `[WARN]` and 
 
 ## gui
 
-Launch the Tkinter desktop app. The window has four sections: stems and output folders; vocal and instrumental song pickers; mix options with sliders (max tempo stretch %, vocal ducking depth, batch top pairs), a stem-mode picker, a post-mix path picker (clean by default or a saturation variant), checkboxes (bar-by-bar warp, sidecars, Zero export) and Zero folder/playlist fields; and actions for Analyze, Render mashup, Render top pairs (batch), Open output folder and Reset options. A progress bar, status label and log panel show progress and output paths.
+Launch the Tkinter desktop app. The window has five sections: stems and output folders; vocal and instrumental song pickers; mix options with sliders (max tempo stretch %, vocal ducking depth, batch top pairs), a stem-mode picker, a post-mix path picker (clean by default or a saturation variant), checkboxes (bar-by-bar warp, sidecars, Zero export) and Zero folder/playlist fields; stem bounce with a song file or stems folder scan, per-stem checkboxes, per-stem **Heal** (restoration preset) and **Saturation** (tape variant) pickers, output format (`wav`, `mp3`, `flac`, `aac`), separator model, output name and **Bounce mixdown**; and actions for Analyze, Render mashup, Render top pairs (batch), Open output folder, Workflow builder and Reset options. A progress bar, status label and log panel show progress and output paths.
 
 ```bash
 python cli.py gui
 ```
 
-The app also has a Workflow builder button for the visual workflow creator. The full user manual is [MANUAL.md](MANUAL.md).
+The stem bounce section is labeled "Stem bounce / mixdown". Bounce output is written to the Output folder as `<name>_MIXDOWN.<ext>` with `mixdown_manifest.json`. Defaults for healing are `none` and for saturation are `clean`, so a bounce is a plain sum unless a post path is chosen. The full user manual is [MANUAL.md](MANUAL.md).
 
 ## version
 

@@ -8,6 +8,7 @@ It works as a desktop app, a command line tool, or a Python library. The full us
 
 - Chains capabilities into workflow presets by category (Single File Process, Batch Process) and subcategory (Acapella, Instrumental, Restore, Analysis, Mashup), with CLI `--set` overrides and a visual ComfyUI-style workflow builder.
 - Isolates stems from full songs with optional `python-audio-separator` (UVR MDX, VR, Demucs and RoFormer models) or a Demucs backend.
+- Bounces selected stems into one mixdown as WAV, MP3, FLAC or AAC from a stems folder, or separates a full song first. Each stem can opt in to healing (restoration) or saturation, never both.
 - Keeps two post-isolation audio paths clearly separate: restoration (stem cleanup with audio-separator models) and saturation (creative tape variants on the final mix).
 - Analyzes songs with Demucs stems (`vocals`, `drums`, `bass`, `other`) or `no_vocals` mixes.
 - Detects tempo from the drum stem, checks fast estimates for half-time, and fits the reported BPM to the downbeat grid.
@@ -26,7 +27,7 @@ It works as a desktop app, a command line tool, or a Python library. The full us
 - Optional: `audio-separator` for `separate` and `restore` (`pip install "audio-separator[cpu]"` or `pip install "audio-separator[gpu]"`)
 - Optional: `openai-whisper` for `generate-markers`
 - Optional: `demucs` for the `separate --backend demucs` path (use a separate environment if you use CUDA)
-- Optional: `ffmpeg` on `PATH` for other audio tools; the Python pipeline does not need it for normal analysis and export
+- Optional: `ffmpeg` on `PATH` for AAC mixdown export (`.m4a`) and as the MP3 fallback when libsndfile has no MP3 writer; WAV, FLAC and libsndfile MP3 export do not need it. `FFMPEG_PATH` or `CAMELOT_FFMPEG` can point at the executable; `doctor.find_ffmpeg()` also checks the Jellyfin Server fallback. Normal analysis, scoring and Zero export do not need ffmpeg
 
 See [docs/INSTALL.md](docs/INSTALL.md) for step-by-step onboarding on Windows, macOS and Linux.
 
@@ -105,14 +106,15 @@ The wizard first asks which task you want: full walkthrough, isolate stems, anal
 python app.py
 ```
 
-The single window has four sections:
+The single window has five sections:
 
 1. **Stems and output folders.** Click **Browse** next to Stems folder, pick the folder that contains one subfolder per song, then click **Analyze**. Sidecars are written when the sidecar checkbox is on. Choose the Output folder with **Browse**.
 2. **Choose songs.** Pick a Vocal song and an Instrumental song, or click **Swap** to exchange them.
 3. **Mix and export options.** Use the **Max tempo stretch %** and **Vocal ducking depth (dB)** sliders, pick a **Stem mode** and the **Post-mix path** (`clean` by default, or an opt-in saturation variant), and tick the checkboxes for **Bar-by-bar time warp**, **Write analysis sidecars** and **Export Drift DJ Zero package**. Zero folder and playlist fields appear when Zero export is on.
-4. **Actions.** **Render mashup** renders the selected pair. **Render top pairs (batch)** scores every compatible pair and renders the top N pairs using the Batch top pairs slider. **Open output folder** opens the render folder. **Workflow builder** opens the visual workflow creator. **Reset options** restores defaults from config.
+4. **Stem bounce / mixdown.** Pick a full song file or a stems folder and click **Scan stems**. The section shows one checkbox row per stem (`vocals`, `no_vocals`, `drums`, `bass`, `other`, or the four file stem names for a full song). Tick the stems to include and optionally choose one post path per stem: **Heal** (restoration preset) or **Saturation** (tape variant). Both default to off (`none` / `clean`), and healing and saturation cannot be used on the same stem. Choose an output format (`wav`, `mp3`, `flac` or `aac`; AAC writes `.m4a`), an optional output name and a separator model for full song files, then click **Bounce mixdown**. A song file is separated into `<output>/separated/<name>/` first; a stems folder is read as-is.
+5. **Actions.** **Render mashup** renders the selected pair. **Render top pairs (batch)** scores every compatible pair and renders the top N pairs using the Batch top pairs slider. **Open output folder** opens the render folder. **Workflow builder** opens the visual workflow creator. **Reset options** restores defaults from config.
 
-Progress shows in the bar and status label; commands, scores, DRIFT warnings and output paths appear in the log panel. Single renders write `_CLEAN.wav` or `_SATURATION_<variant>.wav`; Zero packages are built from the clean mix in `<output>\zero_export`.
+Progress shows in the bar and status label; commands, scores, DRIFT warnings and output paths appear in the log panel. Single renders write `_CLEAN.wav` or `_SATURATION_<variant>.wav`; Zero packages are built from the clean mix in `<output>\zero_export`. Stem bounces write `<name>_MIXDOWN.<ext>` plus `mixdown_manifest.json` into the output folder.
 
 ### 6. Install as commands (optional)
 
@@ -131,6 +133,7 @@ camelot-mashup-gui
 | `zero-export` | Export one rendered WAV as a Drift DJ Zero package |
 | `separate <input>` | Isolate stems with `audio-separator` (default) or `demucs` into canonical song folders |
 | `restore <root>` | Restoration post path: clean isolated stems with audio-separator restoration models into `<root>_RESTORED` |
+| `bounce <input>` | Bounce selected stems from a song folder, stems root or full song file into one mixdown (WAV, MP3, FLAC or AAC), with optional per-stem healing or saturation |
 | `generate-markers <root>` | Transcribe vocal stems with Whisper and write marker files |
 | `workflow` | Workflow presets (`list`, `show`, `export`, `validate`, `steps`, `run` with `--set` overrides, `editor`) |
 | `wizard` | Interactive walkthrough with explanations for every option and default |
@@ -160,6 +163,36 @@ python cli.py score my-stems_RESTORED --no-db --render-dir out/renders --variant
 ```
 
 Restoration presets: `denoise`, `denoise_aggressive`, `dereverb` (default), `dereverb_light`, `dereverb_echo`, `dereverb_vr`. Pass `--model` and `--stem` for another audio-separator restoration model. Stems not selected with `--stems` are copied unchanged. Restoration never applies tape or saturation DSP, and saturation never calls separation or restoration models. [docs/POST_PATHS.md](docs/POST_PATHS.md) has the full table, model names, live verification results and rules.
+
+### Stem bounce and mixdown
+
+`bounce` selects any subset of stems from one song folder and sums them into one peak-normalised mixdown. Give it a full song file and it separates the song into `<output>/separated/<name>/` with the Camelot stem separator first; give it a stems root and it bounces every song folder into `<output>/<song>/`.
+
+```bash
+# Bounce vocals and drums from an isolated song folder as WAV
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums --output-dir out/mixdowns
+
+# Separate a full song, then bounce vocals and other as MP3
+python cli.py bounce full-song.mp3 --stems vocals,other --format mp3 --output-dir out/mixdowns
+
+# Per-stem cleanup or saturation (opt-in; both off by default)
+python cli.py bounce my-stems --stems vocals,drums \
+  --heal vocals=dereverb --saturation drums=warm_cassette --format aac
+
+# Same job through the built-in workflow preset, with overrides
+python cli.py workflow run single-stem-mixdown --input full-song.mp3 --output-dir out/mixdowns \
+  --set bounce.stems=vocals,drums --set bounce.format=flac
+```
+
+Rules:
+
+- `--stems` is a comma list of `vocals`, `no_vocals`, `drums`, `bass`, `other`, or `all` (default: all stems present).
+- `--heal` and `--saturation` take `stem=value` pairs. Healing uses the restoration preset list (`dereverb`, `denoise`, `dereverb_light`, `dereverb_echo`, `dereverb_vr`, `denoise_aggressive`); saturation uses the tape variants (`warm_cassette`, `vintage_reel`, `dusty_drifter`, `overdriven_crush`, `vaporwave_slowdown`). `none` and `clean` switch an entry off.
+- A stem can use healing or saturation, never both, and an effect on an unselected or missing stem is rejected.
+- Output is `<output>/<name>_MIXDOWN.wav`, `.mp3`, `.flac` or `.m4a` (for `--format aac`); name it with `--name`.
+- `mixdown_manifest.json` records the selected stems, per-stem post paths, source files, peak, duration and separation details.
+- AAC export needs ffmpeg (or `FFMPEG_PATH`/`CAMELOT_FFMPEG`); MP3 uses libsndfile and falls back to ffmpeg if needed.
+- Built-in presets: `single-stem-mixdown`, `batch-stem-mixdowns`, `batch-stems-mixdowns`; see [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
 
 ## Stems layout
 
@@ -284,6 +317,7 @@ The suite has four layers:
 | `tests/test_wizard.py` | Wizard prompt validation, task menu, per-task flows, default walkthrough, custom saturation/clean flow, argument building and cancellation |
 | `tests/test_app_logic.py` | Desktop app option defaults, post-path labels, batch command builder, log stream and window smoke test |
 | `tests/test_workflows.py`, `test_workflow_editor.py` | Workflow preset registry, `--set` overrides, batch analyze/mashup runs, mocked separate/restore steps, CLI commands and visual editor helpers/window smoke |
+| `tests/test_stem_bounce.py` | Stem selection, per-stem healing/saturation separation, WAV/MP3/FLAC/AAC export, mocked full-song separation, root batching, CLI `bounce` and workflow bounce presets |
 | `tests/test_integration.py` | End-to-end CLI runs: analyze, score, clean and saturation renders, CSV, Zero export, config, doctor and error paths |
 | `tests/test_regression.py` | Golden checks on synthetic songs: analysis, score, triad key, slow-tempo grid, drift manifest and pairing matrix |
 | `tests/test_engine.py`, `test_v2_modules.py`, `test_improvements.py`, `test_word_alignment.py`, `test_zero_export.py`, `test_cli.py` | Unit coverage for engine math, DSP, word alignment, Zero format and CLI basics |
@@ -323,6 +357,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 | `doctor.py` | Environment checks used by `doctor` |
 | `separation.py` | Stem isolation with audio-separator (optional) or Demucs |
 | `restoration.py` | Restoration post-isolation path and audio-separator model presets |
+| `stem_bounce.py` | Stem selection, per-stem heal/saturation, mixdown sum and WAV/MP3/FLAC/AAC export |
 | `post_paths.py` | Shared naming and manifest markers for restoration, saturation and clean paths |
 | `workflows.py` | Built-in workflow presets, step engine, validation, CLI workflow commands |
 | `workflow_editor.py` | Visual Tkinter workflow builder with draggable nodes and parameter editor |
@@ -348,6 +383,7 @@ GitHub Actions runs the tests and builds the Windows zip on push and pull reques
 - Key detection is strongest on harmonic stems. Vocal-only input scored lower in the control tests; see [docs/BENCHMARK.md](docs/BENCHMARK.md).
 - The Zero export follows the public SDK and has not been tested on physical hardware.
 - The `separate` and `restore` commands need the optional `audio-separator` package and download its models on first use. Preset model filenames follow audio-separator's model list and live in `restoration.py`; if upstream renames a model, pass `--model` and `--stem` or update the preset table.
+- `bounce` sums the selected stems linearly and peak-normalises the result to 0.98; it is a stem mixdown, not a key/tempo-matched mashup. Mixdown AAC export (and MP3 when libsndfile lacks an MP3 writer) requires ffmpeg. Healing a stem in `bounce` loads a restoration model per stem and is slower than a clean bounce.
 
 ## Contributing
 

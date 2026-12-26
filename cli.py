@@ -31,6 +31,14 @@ Commands:
       Restoration post-isolation path: clean isolated stems with
       audio-separator restoration models into <root>_RESTORED. This is
       separate from the saturation path (score --variant, _SATURATION_ files).
+  bounce <input> [--stems vocals,drums,...|all] [--heal vocals=dereverb,...]
+        [--saturation drums=warm_cassette,...] [--format wav|mp3|flac|aac]
+        [--output-dir DIR] [--name NAME] [--backend audio-separator|demucs]
+        [--model MODEL] [--preset PRESET] [--model-dir DIR]
+        [--separation-format wav|flac] [--demucs-python PATH]
+      Bounce selected stems into one mixdown. A full song file is separated
+      first with the Camelot stem separator; a stems folder is read as-is.
+      Per-stem healing (restoration) or saturation is opt-in and separate.
   workflow list|show|export|validate|steps|run|editor
       Workflow presets by category (Single File Process, Batch Process) and
       subcategory (Acapella, Instrumental, Restore, Analysis, Mashup), a small
@@ -61,7 +69,7 @@ import traceback
 
 VERSION = "1.0.0"
 ENGINE_COMMANDS = ("analyze", "score", "generate-markers")
-ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "zero-export", "workflow", "wizard",
+ALL_COMMANDS = ENGINE_COMMANDS + ("separate", "restore", "bounce", "zero-export", "workflow", "wizard",
                                   "gui", "config", "doctor", "version")
 
 
@@ -143,6 +151,9 @@ def main(argv=None) -> int:
         if cmd == "restore":
             import restoration
             return restoration.main(rest)
+        if cmd == "bounce":
+            import stem_bounce
+            return stem_bounce.main(rest)
         if cmd in ("workflow", "workflows"):
             import workflows
             return workflows.main(rest)

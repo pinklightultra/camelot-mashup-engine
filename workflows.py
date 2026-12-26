@@ -149,13 +149,38 @@ STEP_TYPES = {
             "render_subdir": {"type": "str", "default": "renders"},
         },
     },
+    "bounce_stems": {
+        "label": "Bounce selected stems to mixdown",
+        "description": "Separate a full song (or read a song folder), tick specific stems, apply optional per-stem healing or saturation, and bounce one mixdown as WAV, MP3, FLAC or AAC.",
+        "mode": "any",
+        "params": {
+            "stems": {"type": "multichoice",
+                      "choices": ["all", "vocals", "no_vocals", "drums", "bass", "other"],
+                      "default": ["all"],
+                      "help": "Stems to bounce. all uses every stem present; otherwise tick specific stems."},
+            "heal": {"type": "str", "default": "",
+                     "help": "Per-stem restoration cleanup, e.g. vocals=dereverb,drums=denoise. Empty = off."},
+            "saturation": {"type": "str", "default": "",
+                           "help": "Per-stem tape saturation, e.g. drums=warm_cassette. Empty or clean = off."},
+            "format": {"type": "choice", "choices": ["wav", "mp3", "flac", "aac"], "default": "wav",
+                       "help": "Mixdown format. aac writes an .m4a file."},
+            "backend": {"type": "choice", "choices": ["audio-separator", "demucs"], "default": "audio-separator",
+                        "help": "Separator backend when the input is a full song file."},
+            "model": {"type": "str", "default": "htdemucs.yaml",
+                      "help": "audio-separator model or Demucs model name."},
+            "preset": {"type": "str", "default": "", "help": "Optional audio-separator ensemble preset."},
+            "model_dir": {"type": "str", "default": "", "help": "Separator and restoration model cache folder."},
+            "demucs_python": {"type": "str", "default": "", "help": "Python executable with Demucs installed."},
+            "output_name": {"type": "str", "default": "", "help": "Optional output base name (single file input)."},
+        },
+    },
 }
 
 
 def _step(step_id, step_type, params=None, label=None, x=None, y=None):
     spec = STEP_TYPES[step_type]
-    merged = {k: v["default"] for k, v in spec["params"].items()}
-    merged.update(params or {})
+    merged = {k: copy.deepcopy(v["default"]) for k, v in spec["params"].items()}
+    merged.update(copy.deepcopy(params or {}))
     d = {"id": step_id, "type": step_type, "label": label or spec["label"], "params": merged}
     if x is not None:
         d["x"] = int(x)
@@ -238,6 +263,18 @@ BUILTIN_WORKFLOWS = {
             [_step("analyze", "analyze_stems", {"write_sidecars": True}),
              _step("render", "score_render", {"top": 5, "variant": "warm_cassette", "zero_export": False,
                                               "max_stretch_pct": 25.0, "duck_db": 2.8, "warp": False})]),
+        _wf("single-stem-mixdown", "Bounce selected stems from a song to one mixdown",
+            "Separate one full song with the Camelot stem separator, then bounce all or selected stems into <name>_MIXDOWN.wav.",
+            "Single File Process", "Mashup", "audio",
+            [_step("bounce", "bounce_stems", {"stems": ["all"], "format": "wav"})]),
+        _wf("batch-stem-mixdowns", "Batch: bounce selected stems from full songs",
+            "Separate every audio file in a folder and bounce all or selected stems into <name>_MIXDOWN.wav per song.",
+            "Batch Process", "Mashup", "audio",
+            [_step("bounce", "bounce_stems", {"stems": ["all"], "format": "wav"})]),
+        _wf("batch-stems-mixdowns", "Batch: bounce selected stems from a stems root",
+            "Read every song folder in a stems root without separating again and bounce all or selected stems into mixdowns/<song>/.",
+            "Batch Process", "Mashup", "stems_root",
+            [_step("bounce", "bounce_stems", {"stems": ["all"], "format": "wav"})]),
     ]
 }
 
@@ -283,6 +320,22 @@ def coerce_param(spec: dict, raw):
         if v not in spec.get("choices", []):
             raise WorkflowError(f"must be one of {spec['choices']}, got {v!r}")
         return v
+    if kind == "multichoice":
+        choices = list(spec.get("choices", []))
+        if isinstance(raw, (list, tuple)):
+            parts = [str(x).strip().lower() for x in raw if str(x).strip()]
+        else:
+            parts = [p.strip().lower() for p in str(raw).split(",") if p.strip()]
+        if not parts:
+            raise WorkflowError(f"select at least one of {choices}")
+        bad = [p for p in parts if p not in choices]
+        if bad:
+            raise WorkflowError(f"unknown choice(s) {bad}; choices: {choices}")
+        out = []
+        for p in parts:
+            if p not in out:
+                out.append(p)
+        return out
     return str(raw)
 
 
@@ -324,7 +377,7 @@ def normalize_workflow(wf: dict) -> dict:
             raise WorkflowError(f"duplicate step id {sid!r}")
         seen.add(sid)
         spec = STEP_TYPES[stype]
-        params = {k: v["default"] for k, v in spec["params"].items()}
+        params = {k: copy.deepcopy(v["default"]) for k, v in spec["params"].items()}
         extra = s.get("params") or {}
         if not isinstance(extra, dict):
             raise WorkflowError(f"step {sid}: params must be an object")
@@ -332,6 +385,12 @@ def normalize_workflow(wf: dict) -> dict:
             if k not in spec["params"]:
                 raise WorkflowError(f"step {sid}: unknown param {k!r}; valid: {sorted(spec['params'])}")
             params[k] = coerce_param(spec["params"][k], v)
+        if stype == "bounce_stems":
+            import stem_bounce
+            try:
+                stem_bounce.validate_effects(params["stems"], params["heal"], params["saturation"])
+            except stem_bounce.BounceError as e:
+                raise WorkflowError(f"step {sid}: {e}")
         ns = {"id": sid, "type": stype, "label": s.get("label") or spec["label"], "params": params}
         for k in ("x", "y"):
             if k in s:
@@ -377,7 +436,7 @@ def apply_overrides(wf: dict, overrides: list[str] | None) -> dict:
         if pname not in spec:
             raise WorkflowError(f"unknown param {pname!r} for step {sid!r}; valid: {sorted(spec)}")
         step["params"][pname] = coerce_param(spec[pname], raw)
-    return w
+    return normalize_workflow(w)
 
 
 def get_workflow(identifier: str) -> dict:
@@ -699,6 +758,48 @@ def _step_score_render(step, ctx, params, log):
     return artifacts
 
 
+def step_bounce_stems(step, ctx, params, log):
+    import stem_bounce
+    workdir = Path(ctx["workdir"])
+    model_dir = params.get("model_dir") or ctx.get("model_dir") or None
+    common = dict(
+        stems=params["stems"], fmt=params["format"], heal=params["heal"],
+        saturation=params["saturation"], backend=params.get("backend") or "audio-separator",
+        model=params.get("model") or "htdemucs.yaml", preset=params.get("preset") or "",
+        model_dir=model_dir, demucs_python=params.get("demucs_python") or None, log=log)
+    if ctx.get("stems_song"):
+        workdir.mkdir(parents=True, exist_ok=True)
+        records = [stem_bounce.bounce_song(
+            Path(ctx["stems_song"]), workdir, name=ctx["name"],
+            output_name=params.get("output_name") or None, **common)]
+        manifest_dir = workdir
+    elif ctx.get("stems_root") and not ctx.get("audio"):
+        out_root = workdir / "mixdowns"
+        records = stem_bounce.bounce_root(Path(ctx["stems_root"]), out_root, **common)
+        manifest_dir = out_root
+    else:
+        if not ctx.get("audio"):
+            raise WorkflowError("bounce_stems needs an audio file or stems root artifact")
+        workdir.mkdir(parents=True, exist_ok=True)
+        records = [stem_bounce.bounce_song(
+            Path(ctx["audio"]), workdir, name=ctx["name"],
+            output_name=params.get("output_name") or None, **common)]
+        manifest_dir = workdir
+    manifest = stem_bounce.write_mixdown_manifest(records, manifest_dir)
+    for r in records:
+        log(f"  bounce -> {r['output']} ({', '.join(r['selected_stems'])}; {r['format']}; "
+            f"post={','.join(r['post_paths'])})")
+    artifacts = {"mixdown_manifest": str(manifest),
+                 "mixdown_files": [r["output"] for r in records]}
+    if len(records) == 1:
+        artifacts["mixdown"] = records[0]["output"]
+        if records[0].get("separated_dir"):
+            artifacts["separated_dir"] = records[0]["separated_dir"]
+    else:
+        artifacts["mixdowns"] = str(manifest_dir)
+    return artifacts
+
+
 STEP_FUNCS = {
     "create_acapella": step_create_acapella,
     "create_instrumental": step_create_instrumental,
@@ -708,6 +809,7 @@ STEP_FUNCS = {
     "detect_key": step_detect_key,
     "restore_stem": step_restore_stem,
     "score_render": _step_score_render,
+    "bounce_stems": step_bounce_stems,
 }
 
 

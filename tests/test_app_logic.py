@@ -86,6 +86,71 @@ class TestAppLogic(unittest.TestCase):
         s.flush()
         self.assertEqual(lines, ["one", "two", "thr"])
 
+    def test_gui_stem_bounce_checkboxes_and_options(self):
+        if app.tk is None:
+            self.skipTest("Tkinter not available")
+        import numpy as np
+        import soundfile as sf
+        from unittest import mock
+        try:
+            root_win = app.tk.Tk()
+        except Exception as e:
+            self.skipTest(f"Tk display not available: {e}")
+        try:
+            root_win.withdraw()
+            gui = app.MashupApp(root_win)
+            root_win.update_idletasks()
+            sr = 22050
+            t = np.arange(int(0.3 * sr), dtype=np.float32) / sr
+            song = Path(self._tmp.name) / "Tester - Alpha"
+            song.mkdir()
+            for name, freq in (("vocals", 330), ("drums", 90), ("bass", 55)):
+                sf.write(str(song / f"{name}.wav"),
+                         (0.1 * np.sin(2 * np.pi * freq * t)).astype(np.float32), sr)
+            gui.bounce_src_var.set(str(song))
+            gui._on_scan_stems()
+            root_win.update_idletasks()
+            self.assertEqual(set(gui.bounce_stem_vars), {"vocals", "drums", "bass"})
+            # Defaults: all scanned stems ticked, healing none, saturation clean.
+            sel = gui.bounce_selection()
+            self.assertEqual(sel["stems"], ["vocals", "drums", "bass"])
+            self.assertEqual(sel["heal"], {})
+            self.assertEqual(sel["saturation"], {})
+            # Per-stem checkbox selection and separate healing / saturation choices.
+            gui.bounce_stem_vars["bass"].set(False)
+            gui.bounce_heal_vars["vocals"].set("dereverb")
+            gui.bounce_sat_vars["drums"].set("warm_cassette")
+            sel = gui.bounce_selection()
+            self.assertEqual(sel["stems"], ["vocals", "drums"])
+            self.assertEqual(sel["heal"], {"vocals": "dereverb"})
+            self.assertEqual(sel["saturation"], {"drums": "warm_cassette"})
+            # Both paths on the same stem are refused before any background work starts.
+            gui.bounce_sat_vars["vocals"].set("warm_cassette")
+            with mock.patch.object(app.messagebox, "showerror") as err, \
+                    mock.patch.object(gui, "_run_bg") as run_bg:
+                gui._on_bounce()
+            self.assertTrue(err.called)
+            self.assertIn("cannot use healing and saturation together", str(err.call_args))
+            self.assertFalse(run_bg.called)
+            # Reset returns bounce options to off defaults.
+            gui._reset_options()
+            self.assertEqual(gui.bounce_format_var.get(), "wav")
+            self.assertEqual(gui.bounce_heal_vars["vocals"].get(), "none")
+            self.assertEqual(gui.bounce_sat_vars["drums"].get(), "clean")
+            # Scanning a folder with no stems clears rows and reports an error.
+            empty = Path(self._tmp.name) / "empty"
+            empty.mkdir()
+            gui.bounce_src_var.set(str(empty))
+            with mock.patch.object(app.messagebox, "showerror") as err2:
+                gui._on_scan_stems()
+            self.assertTrue(err2.called)
+            self.assertEqual(gui.bounce_stem_vars, {})
+        finally:
+            try:
+                root_win.destroy()
+            except Exception:
+                pass
+
     def test_gui_window_smoke(self):
         if app.tk is None:
             self.skipTest("Tkinter not available")

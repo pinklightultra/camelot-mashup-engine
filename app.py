@@ -9,8 +9,10 @@ Simple single-window layout:
   2. Vocal and instrumental song pickers
   3. Mix options: sliders for stretch and ducking, checkboxes for warp,
      sidecars and Zero export, clean vs saturation post-mix path
-  4. Buttons: Render mashup (selected pair), Render top pairs (batch),
-     Open output folder, Reset options
+  4. Stem bounce: tick specific stems, optional per-stem healing or
+     saturation, output format WAV/MP3/FLAC/AAC
+  5. Actions: Render mashup (selected pair), Render top pairs (batch),
+     Open output folder, Workflow builder, Reset options
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ except Exception:  # pragma: no cover - only on headless hosts
 import camelot_mashup as cm
 import config as cfgmod
 import post_paths
+import stem_bounce
 from zero_export import export_for_zero, write_zero_wav
 
 APP_NAME = "Camelot Mashup Engine"
@@ -132,14 +135,18 @@ class MashupApp:
     def __init__(self, root):
         self.root = root
         self.root.title(f"{APP_NAME} {VERSION}")
-        self.root.geometry("1020x820")
-        self.root.minsize(900, 720)
+        self.root.geometry("1060x940")
+        self.root.minsize(920, 760)
         self.songs = []
         self.last_mix = None
         self.last_inst = None
         self.last_plan = None
         self.busy = False
         self._slider_labels = []
+        self.bounce_stem_vars = {}
+        self.bounce_heal_vars = {}
+        self.bounce_sat_vars = {}
+        self._bounce_scanned_source = None
         self.cfg = load_gui_config()
         self._build_ui()
         self._apply_defaults(self.cfg)
@@ -244,6 +251,38 @@ class MashupApp:
         self.zero_playlist_var = tk.StringVar(value="Zero Mashups")
         ttk.Entry(zero_row, textvariable=self.zero_playlist_var, width=28).grid(row=1, column=1, sticky="w", padx=4)
 
+        # 4. Stem bounce / mixdown
+        bounce = ttk.LabelFrame(self.root, text="4. Stem bounce / mixdown (tick stems; optional per-stem healing or saturation)")
+        bounce.pack(fill="x", **pad)
+        bsrc = ttk.Frame(bounce)
+        bsrc.pack(fill="x", padx=4, pady=3)
+        ttk.Label(bsrc, text="Bounce source (song file or stems folder):").pack(side="left")
+        self.bounce_src_var = tk.StringVar()
+        ttk.Entry(bsrc, textvariable=self.bounce_src_var, width=42).pack(side="left", padx=4)
+        ttk.Button(bsrc, text="Browse file", command=self._pick_bounce_file).pack(side="left")
+        ttk.Button(bsrc, text="Browse folder", command=self._pick_bounce_folder).pack(side="left", padx=4)
+        ttk.Button(bsrc, text="Scan stems", command=self._on_scan_stems).pack(side="left")
+        bopt = ttk.Frame(bounce)
+        bopt.pack(fill="x", padx=4, pady=3)
+        ttk.Label(bopt, text="Output format:").pack(side="left")
+        self.bounce_format_var = tk.StringVar(value="wav")
+        ttk.Combobox(bopt, textvariable=self.bounce_format_var, values=list(stem_bounce.FORMAT_CHOICES),
+                     width=7, state="readonly").pack(side="left", padx=(4, 10))
+        ttk.Label(bopt, text="Separator model:").pack(side="left")
+        self.bounce_model_var = tk.StringVar(value="htdemucs.yaml")
+        ttk.Entry(bopt, textvariable=self.bounce_model_var, width=20).pack(side="left", padx=(4, 10))
+        ttk.Label(bopt, text="Output name:").pack(side="left")
+        self.bounce_name_var = tk.StringVar()
+        ttk.Entry(bopt, textvariable=self.bounce_name_var, width=18).pack(side="left", padx=4)
+        self.bounce_btn = ttk.Button(bopt, text="Bounce mixdown", command=self._on_bounce)
+        self.bounce_btn.pack(side="right")
+        self.bounce_stems_frame = ttk.Frame(bounce)
+        self.bounce_stems_frame.pack(fill="x", padx=6, pady=(2, 2))
+        ttk.Label(bounce, text="Scan the source, tick stems to include, and optionally choose one post path per stem: "
+                               "Heal (restoration preset) or Saturation (tape variant). Defaults are off (none / clean). "
+                               "A song file is separated with the separator model first; a folder is read as-is.",
+                  foreground="#555555", wraplength=960).pack(anchor="w", padx=6, pady=(0, 4))
+
         # Actions and progress
         actions = ttk.Frame(self.root)
         actions.pack(fill="x", **pad)
@@ -261,7 +300,7 @@ class MashupApp:
 
         log_frame = ttk.Frame(self.root)
         log_frame.pack(fill="both", expand=True, **pad)
-        self.log = tk.Text(log_frame, height=12, state="disabled", wrap="word")
+        self.log = tk.Text(log_frame, height=9, state="disabled", wrap="word")
         scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
         self.log.pack(side="left", fill="both", expand=True)
@@ -302,6 +341,13 @@ class MashupApp:
         self.top_var.set(d["top_pairs"])
         self.zero_dir_var.set(d["zero_device_music_dir"])
         self.zero_playlist_var.set(d["zero_playlist"])
+        self.bounce_format_var.set("wav")
+        self.bounce_model_var.set(str(cfg.get("separation_model", "htdemucs.yaml")))
+        self.bounce_name_var.set("")
+        for var in self.bounce_heal_vars.values():
+            var.set("none")
+        for var in self.bounce_sat_vars.values():
+            var.set("clean")
         for var, lbl, fmt in self._slider_labels:
             try:
                 lbl.configure(text=fmt(float(var.get())))
@@ -320,6 +366,134 @@ class MashupApp:
                 self.root, output_dir=self.out_var.get().strip() or "workflow_output")
         except Exception as e:
             messagebox.showerror("Workflow builder", str(e))
+
+    # ------------------------------------------------------------ stem bounce
+    def _pick_bounce_file(self):
+        p = filedialog.askopenfilename(
+            title="Select a full song file to separate",
+            filetypes=[("Audio", "*.wav *.mp3 *.flac *.m4a *.ogg *.aif *.aiff"), ("All", "*.*")])
+        if p:
+            self.bounce_src_var.set(p)
+            self._on_scan_stems()
+
+    def _pick_bounce_folder(self):
+        p = filedialog.askdirectory(title="Select a song folder containing stems")
+        if p:
+            self.bounce_src_var.set(p)
+            self._on_scan_stems()
+
+    def _on_scan_stems(self):
+        src = self.bounce_src_var.get().strip()
+        if not src:
+            messagebox.showinfo("Bounce source", "Choose a song file or stems folder first.")
+            return
+        p = Path(src)
+        if not p.exists():
+            messagebox.showerror("Bounce source", f"Source not found: {src}")
+            return
+        try:
+            names = stem_bounce.list_selectable_stems(p)
+        except Exception as e:
+            for child in self.bounce_stems_frame.winfo_children():
+                child.destroy()
+            self.bounce_stem_vars = {}
+            self.bounce_heal_vars = {}
+            self.bounce_sat_vars = {}
+            self._bounce_scanned_source = None
+            messagebox.showerror("Scan stems", str(e))
+            return
+        self._build_bounce_rows(names)
+        self._bounce_scanned_source = str(p)
+        self._log(f"Bounce source {p.name}: stems {', '.join(names)}"
+                  + (" (full song will be separated first)" if p.is_file() else ""))
+
+    def _build_bounce_rows(self, names):
+        for child in self.bounce_stems_frame.winfo_children():
+            child.destroy()
+        prev_checks = {k: bool(v.get()) for k, v in self.bounce_stem_vars.items()}
+        prev_heal = {k: v.get() for k, v in self.bounce_heal_vars.items()}
+        prev_sat = {k: v.get() for k, v in self.bounce_sat_vars.items()}
+        self.bounce_stem_vars = {}
+        self.bounce_heal_vars = {}
+        self.bounce_sat_vars = {}
+        for name in names:
+            row = ttk.Frame(self.bounce_stems_frame)
+            row.pack(fill="x", pady=1)
+            svar = tk.BooleanVar(value=prev_checks.get(name, True))
+            ttk.Checkbutton(row, text=name, variable=svar).pack(side="left")
+            ttk.Label(row, text="Heal:").pack(side="left", padx=(14, 2))
+            hvar = tk.StringVar(value=prev_heal.get(name, "none"))
+            ttk.Combobox(row, textvariable=hvar, values=list(stem_bounce.HEAL_CHOICES),
+                         state="readonly", width=18).pack(side="left")
+            ttk.Label(row, text="Saturation:").pack(side="left", padx=(10, 2))
+            satvar = tk.StringVar(value=prev_sat.get(name, "clean"))
+            ttk.Combobox(row, textvariable=satvar, values=list(stem_bounce.SATURATION_CHOICES),
+                         state="readonly", width=18).pack(side="left")
+            self.bounce_stem_vars[name] = svar
+            self.bounce_heal_vars[name] = hvar
+            self.bounce_sat_vars[name] = satvar
+
+    def bounce_selection(self) -> dict:
+        stems, heal, saturation = [], {}, {}
+        for name, var in self.bounce_stem_vars.items():
+            if not bool(var.get()):
+                continue
+            stems.append(name)
+            h = self.bounce_heal_vars[name].get()
+            s = self.bounce_sat_vars[name].get()
+            if h and h != "none":
+                heal[name] = h
+            if s and s != "clean":
+                saturation[name] = s
+        return {"stems": stems, "heal": heal, "saturation": saturation}
+
+    def _on_bounce(self):
+        src = self.bounce_src_var.get().strip()
+        if not src:
+            messagebox.showinfo("Bounce source", "Choose a song file or stems folder first.")
+            return
+        p = Path(src)
+        if not p.exists():
+            messagebox.showerror("Bounce source", f"Source not found: {src}")
+            return
+        if self._bounce_scanned_source != str(p) or not self.bounce_stem_vars:
+            self._on_scan_stems()
+        if self._bounce_scanned_source != str(p) or not self.bounce_stem_vars:
+            return
+        sel = self.bounce_selection()
+        try:
+            stem_bounce.validate_effects(sel["stems"], sel["heal"], sel["saturation"])
+        except stem_bounce.BounceError as e:
+            messagebox.showerror("Bounce options", str(e))
+            return
+        out = self.out_var.get().strip()
+        if not out:
+            messagebox.showinfo("Output folder", "Choose an output folder first.")
+            return
+        self._run_bg(self._bounce_worker, str(p), out, sel,
+                     self.bounce_format_var.get() or "wav",
+                     self.bounce_model_var.get().strip(), self.bounce_name_var.get().strip())
+
+    def _bounce_worker(self, source: str, out_dir: str, selection: dict, fmt: str,
+                       model: str, output_name: str):
+        cfg = load_gui_config()
+        outdir = Path(out_dir)
+        outdir.mkdir(parents=True, exist_ok=True)
+        src = Path(source)
+        self._log(f"Bounce: {src} -> {outdir} format={fmt} stems={','.join(selection['stems'])} "
+                  f"heal={selection['heal'] or 'none'} saturation={selection['saturation'] or 'off'}")
+        kwargs = dict(
+            name=src.name, stems=selection["stems"], fmt=fmt, heal=selection["heal"],
+            saturation=selection["saturation"], backend=cfg.get("separation_backend", "audio-separator"),
+            model=model or cfg.get("separation_model", "htdemucs.yaml"),
+            preset=cfg.get("separation_preset", ""),
+            model_dir=cfg.get("separator_model_dir") or None,
+            output_name=output_name or None, log=self._log)
+        record = stem_bounce.bounce_song(src, outdir, **kwargs)
+        manifest = stem_bounce.write_mixdown_manifest([record], outdir)
+        self._log(f"Bounce done: {record['output']} ({', '.join(record['selected_stems'])}; "
+                  f"{record['format']}; {record['sample_rate']} Hz; post={','.join(record['post_paths'])})")
+        self._log(f"Bounce manifest -> {manifest}")
 
     # ------------------------------------------------------------ helpers
     def _log(self, msg: str):
@@ -372,7 +546,7 @@ class MashupApp:
         if self.busy:
             return
         self.busy = True
-        for b in (self.render_btn, self.batch_btn, self.analyze_btn):
+        for b in (self.render_btn, self.batch_btn, self.analyze_btn, self.bounce_btn):
             b.configure(state="disabled")
         self.progress.start(12)
         self.status_var.set("Working...")
@@ -389,7 +563,7 @@ class MashupApp:
                 self.busy = False
                 def done():
                     self.progress.stop()
-                    for b in (self.render_btn, self.batch_btn, self.analyze_btn):
+                    for b in (self.render_btn, self.batch_btn, self.analyze_btn, self.bounce_btn):
                         b.configure(state="normal")
                     if err is not None:
                         self.status_var.set("Error")

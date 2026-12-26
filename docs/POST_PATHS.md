@@ -4,9 +4,9 @@ Once stems are isolated, the engine keeps two independent post audio paths apart
 
 | Path | Stage | Purpose | Command | Output marker | Manifest |
 |---|---|---|---|---|---|
-| Restoration | After stem isolation, before analysis and mixing | Cleanup: denoise, de-reverb, de-echo | `restore` | `<root>_RESTORED/` with canonical stem names | `restoration.json` per song and `restoration_manifest.json` at the root |
-| Saturation | After mix render | Creative tape/saturation character | `score --render-dir --variant <name>` | `<base>_SATURATION_<variant>.wav` | `render_manifest.json` with `"post_path": "saturation"` |
-| Clean | After mix render | No post processing | `score --render-dir --variant clean` | `<base>_CLEAN.wav` | `render_manifest.json` with `"post_path": "clean"` |
+| Restoration | After stem isolation, before analysis and mixing, or on one selected stem in `bounce` | Cleanup: denoise, de-reverb, de-echo | `restore`, or `bounce --heal` | `restore`: `<root>_RESTORED/` with canonical stem names; `bounce`: `<name>_MIXDOWN.<ext>` | `restoration.json` / `restoration_manifest.json`; bounce: `mixdown_manifest.json` with per-stem `post_path: "restoration"` |
+| Saturation | After mix render, or on one selected stem in `bounce` | Creative tape/saturation character | `score --render-dir --variant <name>`, or `bounce --saturation` | `score`: `<base>_SATURATION_<variant>.wav`; `bounce`: `<name>_MIXDOWN.<ext>` | `render_manifest.json` with `"post_path": "saturation"`; bounce: `mixdown_manifest.json` |
+| Clean | After mix render, or on one selected stem in `bounce` | No post processing | `score --render-dir --variant clean`, or `bounce` without effect maps | `score`: `<base>_CLEAN.wav`; `bounce`: `<name>_MIXDOWN.<ext>` | `render_manifest.json` with `"post_path": "clean"`; bounce: `mixdown_manifest.json` |
 
 Full flow:
 
@@ -16,6 +16,8 @@ full song
   -> isolated stems (vocals + drums/bass/other or no_vocals)
        -> restore [optional restoration path]
             -> <root>_RESTORED (cleaned stems, no saturation)
+       -> bounce [optional per-stem heal or saturation, never both]
+            -> <name>_MIXDOWN.<ext> + mixdown_manifest.json
        -> analyze / score on original or restored root
             -> mix
                  -> clean render (_CLEAN.wav) [no saturation]
@@ -207,6 +209,31 @@ python cli.py analyze my-stems_RESTORED --no-db --write-sidecars
 ```
 
 The audio files from this check are copyrighted and are not committed to the repository; only the measured results are recorded here.
+
+## Stem bounce and mixdown
+
+`bounce` selects stems from one song folder (or separates a full song first) and sums them into `<name>_MIXDOWN.wav`, `.mp3`, `.flac` or `.m4a` (AAC). The two post paths stay separate per stem and remain off unless named:
+
+```bash
+# Clean sum of selected stems, no restoration or saturation
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums --output-dir out/mixdowns
+
+# Restoration cleanup on the vocal stem and saturation on the drum stem, then sum
+python cli.py bounce my-stems/"Artist - Song" --stems vocals,drums,other \
+  --heal vocals=dereverb --saturation drums=warm_cassette --format mp3 --output-dir out/mixdowns
+```
+
+Rules:
+
+- `--heal STEM=PRESET` runs the restoration path on that isolated stem only, using the same presets as `restore`.
+- `--saturation STEM=VARIANT` runs the tape saturation path on that isolated stem only, using the same variants as `score --variant`.
+- A stem can use healing or saturation, never both. Both default off; `none` and `clean` in the maps keep a stem clean.
+- Effects on a stem that is not selected or not present are rejected before any audio is written.
+- `mixdown_manifest.json` records `post_paths` for the mixdown and `post_path` for each stem (`clean`, `restoration` or `saturation`), plus any restoration model used. Restored stem temp files are not kept; the bounced mixdown and manifest are the outputs.
+- A full song file is separated into `<output-dir>/separated/<name>/` before selection, with `separation.json` recorded alongside the stems. A stems root bounces each song folder into `<output-dir>/<song>/`.
+- The mixdown is a linear sum of the post-processed stems, peak-normalised to 0.98.
+
+Workflow equivalents use the `bounce_stems` step and the presets `single-stem-mixdown`, `batch-stem-mixdowns` and `batch-stems-mixdowns`.
 
 ## Why the split exists
 

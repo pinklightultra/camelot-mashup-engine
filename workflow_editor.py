@@ -5,7 +5,8 @@ Run:  python cli.py workflow editor [--file workflow.json] [--output-dir out]
 
 Left: built-in presets filtered by category/subcategory.
 Center: canvas with draggable step nodes connected in order.
-Right: step parameter editor, add/remove/reorder steps.
+Right: step parameter editor, add/remove/reorder steps. Multi-choice
+parameters such as bounce_stems stems render as checkbox lists.
 Bottom: input/output paths and Run or Dry run controls with log output.
 
 The visual editor edits the same JSON workflow format that `cli.py workflow run`
@@ -66,7 +67,7 @@ def add_step_to_workflow(wf: dict, step_type: str) -> dict:
     steps = wf.setdefault("steps", [])
     spec = workflows.STEP_TYPES[step_type]
     sid = unique_step_id(wf, step_type)
-    params = {k: v["default"] for k, v in spec["params"].items()}
+    params = {k: copy.deepcopy(v["default"]) for k, v in spec["params"].items()}
     steps.append({
         "id": sid, "type": step_type, "label": spec["label"], "params": params,
         "x": 40 + (len(steps) % 3) * 210, "y": 70 + (len(steps) // 3) * 120,
@@ -93,7 +94,7 @@ def step_summary(step: dict) -> str:
     parts = []
     for k, v in (step.get("params") or {}).items():
         if v not in ("", None, False):
-            sv = str(v)
+            sv = ",".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v)
             if len(sv) > 18:
                 sv = sv[:16] + ".."
             parts.append(f"{k}={sv}")
@@ -436,6 +437,29 @@ class WorkflowEditorApp:
             if kind == "bool":
                 var = tk.BooleanVar(value=bool(val))
                 ttk.Checkbutton(row, variable=var).pack(anchor="w")
+            elif kind == "multichoice":
+                choices = list(pspec.get("choices", []))
+                current = [str(x) for x in (val if isinstance(val, (list, tuple)) else [val])]
+                box = ttk.Frame(row)
+                box.pack(anchor="w")
+                checks = {}
+                for i, choice in enumerate(choices):
+                    cvar = tk.BooleanVar(value=choice in current)
+                    ttk.Checkbutton(box, text=choice, variable=cvar).grid(
+                        row=i // 3, column=i % 3, sticky="w", padx=(0, 8))
+                    checks[choice] = cvar
+
+                def _update_multi(*_a, _name=pname, _checks=checks, _step=s):
+                    picked = [c for c, cv in _checks.items() if bool(cv.get())]
+                    _step["params"][_name] = picked
+                    self._redraw()
+
+                for cvar in checks.values():
+                    cvar.trace_add("write", _update_multi)
+                self._param_vars[pname] = checks
+                if pspec.get("help"):
+                    ttk.Label(row, text=pspec["help"], wraplength=300, foreground="#666666").pack(anchor="w")
+                continue
             elif kind == "choice":
                 var = tk.StringVar(value=str(val))
                 ttk.Combobox(row, textvariable=var, values=pspec["choices"], state="readonly",

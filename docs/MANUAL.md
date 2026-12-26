@@ -36,7 +36,7 @@ Result: one folder per input under the output root with canonical stem names and
 
 Run `python app.py` or `python cli.py gui`.
 
-The single window is organized in four sections:
+The single window is organized in five sections:
 
 1. **Stems and output folders.** Use Browse next to Stems folder to select the folder that contains one subfolder per song. Click Analyze to load BPM, key and grid information. Use Browse next to Output folder to choose where renders go.
 2. **Choose songs.** Pick a Vocal song and an Instrumental song from the drop-downs. Click Swap to exchange them.
@@ -50,13 +50,20 @@ The single window is organized in four sections:
    - **Write .analysis.json sidecars when analyzing** checkbox: stores BPM, key, triad rankings, drift warnings and vocal phrases for reuse.
    - **Export Drift DJ Zero package** checkbox: writes 44.1 kHz stereo WAV with ID3 tags, `zero.db`, `rekordbox.xml` and `manifest.json`.
    - **Zero folder** and **Playlist**: device path stored in `zero.db` and playlist name.
-4. **Actions.** Render mashup renders the selected pair. Render top pairs (batch) scores all compatible pairs in the stems folder and renders the top N pairs. Open output folder opens the render folder. Workflow builder opens the visual workflow creator. Reset options restores defaults from config. The progress bar and status show work in progress; the log panel shows commands, scores, DRIFT warnings and output paths.
+4. **Stem bounce / mixdown.** Use Browse file or Browse folder to choose a full song file or a stems folder, then click Scan stems. One row appears per stem with a checkbox, a **Heal** picker and a **Saturation** picker:
+   - A song file offers the four file stem names (`vocals`, `drums`, `bass`, `other`) and is separated first with the separator model in the section (default `htdemucs.yaml`) into `<output>/separated/<name>/`.
+   - A stems folder is read as-is and offers the canonical stems it contains (`vocals`, `no_vocals`, `drums`, `bass`, `other`).
+   - Tick only the stems to sum. All scanned stems start ticked.
+   - **Heal** sets an opt-in restoration cleanup preset for that stem (`none` by default). **Saturation** sets an opt-in tape variant for that stem (`clean` by default). Both post paths are off unless named, and a stem cannot use both: choosing healing and saturation on the same stem is refused before the bounce starts.
+   - **Output format** is `wav` (default), `mp3`, `flac` or `aac` (writes `.m4a`). **Output name** is optional; empty uses the source name. Click **Bounce mixdown**.
+5. **Actions.** Render mashup renders the selected pair. Render top pairs (batch) scores all compatible pairs in the stems folder and renders the top N pairs. Open output folder opens the render folder. Workflow builder opens the visual workflow creator. Reset options restores defaults from config. The progress bar and status show work in progress; the log panel shows commands, scores, DRIFT warnings and output paths.
 
 Output behavior:
 
 - Single render writes `<base>_CLEAN.wav` or `<base>_SATURATION_<variant>.wav` into the output folder.
 - When Zero export is checked, the Zero package goes into `<output>/zero_export/` and is built from the clean mix, named `<base>_CLEAN.wav`.
 - Batch render calls the same engine as `cli.py score` and writes renders, `render_manifest.json`, `scores.csv` and optional `zero_export/`.
+- Bounce writes `<name>_MIXDOWN.<ext>` and `mixdown_manifest.json` into the output folder. AAC export needs ffmpeg; MP3 uses libsndfile and falls back to ffmpeg if needed.
 
 ## Question-based CLI wizard
 
@@ -76,7 +83,7 @@ Recommended defaults for scoring: max stretch 25%, duck 2.8 dB, stem mode `vocal
 
 ## Workflow presets, CLI scripting and visual builder
 
-Workflows chain engine steps into repeatable jobs. Categories are **Single File Process** and **Batch Process**. Subcategories are **Acapella**, **Instrumental**, **Restore**, **Analysis** and **Mashup**. Steps include `create_acapella`, `create_instrumental`, `full_stem_separation`, `analyze_stems`, `detect_bpm`, `detect_key`, `restore_stem` and `score_render`.
+Workflows chain engine steps into repeatable jobs. Categories are **Single File Process** and **Batch Process**. Subcategories are **Acapella**, **Instrumental**, **Restore**, **Analysis** and **Mashup**. Steps include `create_acapella`, `create_instrumental`, `full_stem_separation`, `analyze_stems`, `detect_bpm`, `detect_key`, `restore_stem`, `score_render` and `bounce_stems`.
 
 List, inspect and run built-in presets:
 
@@ -89,7 +96,13 @@ python cli.py workflow run batch-restore-vocals --input my-stems --output-dir ou
   --set restore.preset=dereverb_light
 python cli.py workflow run batch-mashup-clean --input my-stems --output-dir out \
   --set render.top=3 --set render.zero_export=false --dry-run
+python cli.py workflow run single-stem-mixdown --input full-song.wav --output-dir out/mixdowns \
+  --set bounce.stems=vocals,drums --set bounce.format=mp3
+python cli.py workflow run batch-stems-mixdowns --input my-stems --output-dir out/mixdowns \
+  --set bounce.stems=vocals,other --set bounce.format=aac
 ```
+
+The stem mixdown presets are `single-stem-mixdown`, `batch-stem-mixdowns` and `batch-stems-mixdowns`. They use the `bounce_stems` step, whose `stems` multichoice parameter accepts `all`, `vocals`, `no_vocals`, `drums`, `bass` and `other`, with optional per-stem `heal` and `saturation` maps, `format` (`wav`, `mp3`, `flac` or `aac`) and separator options.
 
 Flags: `--input`, `--output-dir`, `--model-dir`, repeatable `--set STEP.PARAM=VALUE`, `--dry-run`, `--json`. Export any preset to JSON with `workflow export`, validate with `workflow validate`, and run custom JSON files with `workflow run path.json`. Each run writes `workflow_run.json` with per-step status, timings, artifacts and errors.
 
@@ -99,7 +112,7 @@ Visual workflow creator:
 python cli.py workflow editor
 ```
 
-Or click **Workflow builder** in the desktop app. The window has preset filters on the left, a draggable node canvas in the center, step add/remove/reorder and typed parameter fields on the right, and input/output paths with Dry run and Run workflow buttons. It uses the same workflow JSON format as the CLI.
+Or click **Workflow builder** in the desktop app. The window has preset filters on the left, a draggable node canvas in the center, step add/remove/reorder and typed parameter fields on the right, and input/output paths with Dry run and Run workflow buttons. Multichoice parameters such as the `bounce_stems` stem list render as checkbox groups. It uses the same workflow JSON format as the CLI.
 
 [docs/WORKFLOWS.md](WORKFLOWS.md) lists all built-in presets, step parameters, artifact paths and the workflow JSON schema.
 
@@ -111,6 +124,7 @@ Or click **Workflow builder** in the desktop app. The window has preset filters 
 | `score <root> [--render-dir DIR] [--variant clean|VARIANT|all] ...` | Score all compatible pairs, render mixes, write CSV and optional Zero package |
 | `separate <input> [--backend audio-separator|demucs] ...` | Isolate stems from full songs |
 | `restore <root> [--preset PRESET] [--stems LIST] ...` | Restoration cleanup path for stems |
+| `bounce <input> [--stems LIST] [--heal MAP] [--saturation MAP] [--format wav|mp3|flac|aac]` | Bounce selected stems into one mixdown; a full song file is separated first. Per-stem healing or saturation is opt-in and separate |
 | `zero-export --render WAV --analysis JSON --outdir DIR` | Export one render for Drift DJ Zero |
 | `generate-markers <root>` | Optional Whisper marker generation |
 | `workflow list\|show\|export\|validate\|steps\|run\|editor` | Workflow presets, scripting flags and visual builder |
@@ -130,6 +144,10 @@ python cli.py score my-stems --no-db --write-sidecars --max-stretch-pct 25 \
   --duck-db 2.8 --top 5 --render-dir out/renders --variant clean \
   --zero-export-dir out/renders/zero_export --out out/renders/scores.csv
 python cli.py score my-stems --no-db --render-dir out/renders --variant warm_cassette
+
+# Stem bounce: selected stems, per-stem healing and saturation kept separate, AAC output
+python cli.py bounce my-stems --stems vocals,drums,other \
+  --heal vocals=dereverb --saturation drums=warm_cassette --format aac --output-dir out/mixdowns
 ```
 
 ## Post-isolation paths: restoration vs saturation
@@ -143,6 +161,8 @@ Stems are isolated first. Two independent post audio paths exist:
 | Clean | On a rendered mix, no saturation, default | `score ... --render-dir DIR` or `--variant clean` | `*_CLEAN.wav` | `render_manifest.json` with `post_path: "clean"` |
 
 Restoration presets: `denoise`, `denoise_aggressive`, `dereverb` (default), `dereverb_light`, `dereverb_echo`, `dereverb_vr`. Pass `--model` and `--stem` for a custom audio-separator restoration model. Unselected stems are copied unchanged. Restoration never applies tape distortion, and saturation never calls separation or restoration models.
+
+Stem bounce is the third consumer of these paths and keeps them separate per stem. `bounce --heal stem=preset` runs the restoration model on that stem only before summing; `bounce --saturation stem=variant` runs the tape variant on that stem only before summing. Both are off unless named, a stem uses at most one of them, and `mixdown_manifest.json` records the `post_path` for every stem (`clean`, `restoration` or `saturation`). The desktop app exposes the same choice as the per-stem Heal and Saturation pickers.
 
 Example flow:
 
@@ -176,6 +196,7 @@ The desktop app and wizard use these defaults: `default_variant` (`clean` by def
 - `zero_export/`: `<name>.wav` with ID3 tags, `zero.db`, `rekordbox.xml`, `manifest.json`.
 - Analysis sidecars: `<folder>.analysis.json` with BPM, key, triad summary, residuals and `grid_drift_warning`.
 - Restoration roots: `<name>_RESTORED/` with restored stems, `restoration.json` per song and `restoration_manifest.json`.
+- Stem bounces: `<name>_MIXDOWN.wav`, `.mp3`, `.flac` or `.m4a` (AAC), plus `mixdown_manifest.json` with selected stems, per-stem post paths and separation details; a separated full song lands in `<output>/separated/<name>/`.
 
 ## Testing
 
@@ -199,4 +220,5 @@ On PowerShell set `$env:CAMELOT_LIVE_AUDIO_SEPARATOR = "1"` first. Tests use syn
 - Tape variants are approximations.
 - Full-song restoration and separation are CPU/GPU heavy. Demucs is fast on a GPU; RoFormer de-reverb took about 16 minutes for a 178 s song on CPU.
 - Beat tracking can drift on live drums or edited tracks. Check `grid_drift_warning` and `grid_residual_*` in sidecars and Zero manifests.
+- Stem bounces are a linear sum of the selected stems, peak-normalised to 0.98. They are not key- or tempo-matched mashups. AAC export requires ffmpeg; MP3 falls back to ffmpeg when libsndfile has no MP3 writer.
 - The Zero export follows the public SDK and has not been tested on physical hardware.
