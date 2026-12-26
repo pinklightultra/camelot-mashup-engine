@@ -1,5 +1,18 @@
 # Repository Guide for Contributors and Agents
 
+This repository now aligns with the **tool-agnostic guardrails** defined in [`doc-skills-library`](https://github.com/pinklightultra/doc-skills-library). All agents should follow the central `GUARDRAILS.md` (read-only by default, explicit confirmation for writes, no fabrication, diffable reports).
+
+## Core Guardrails (summary)
+
+- Default to read-only unless the user explicitly confirms a write after seeing a diff.
+- Use real parsers. Never guess paths, credentials, or data.
+- Label uncertainty clearly (`NOT VERIFIED`, `NO KB SOURCE`, `NO SIGNAL`).
+- Verify before claiming completion (`python run_tests.py` must pass).
+
+---
+
+# Repository Guide for Contributors and Agents (continued)
+
 This file applies to work inside the Camelot Mashup Engine repository. It helps automated agents and human contributors make changes that fit the existing code and docs.
 
 ## Ground rules
