@@ -22,12 +22,16 @@ jobs:
         python-version: ${{ matrix.python-version }}
         cache: 'pip'
 
-    - name: Install dependencies
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -qq -y ffmpeg libsndfile1
+
+    - name: Install Python dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e ".[separator-cpu]"
-        # Note: audio-separator[cpu] is used for testing separation features.
-        # Full GPU testing would require self-hosted runners.
+        pip install -e ".[separator-cpu]" --no-build-isolation
+        # Using --no-build-isolation helps with some setuptools issues on CI
 
     - name: Run test suite
       run: |
