@@ -1,5 +1,7 @@
 # Camelot Mashup Engine
 
+[![CI](https://github.com/pinklightultra/camelot-mashup-engine/actions/workflows/test.yml/badge.svg)](https://github.com/pinklightultra/camelot-mashup-engine/actions/workflows/test.yml)
+
 Camelot Mashup Engine combines an acapella or vocal stem with a separate instrumental stem by musical key and tempo compatibility. It detects BPM, key, beat grid and vocal phrases, places each vocal phrase on the instrumental's beat grid, renders the mix, and exports Drift DJ Zero libraries.
 
 It works as a desktop app, a command line tool, or a Python library. The full user manual is [docs/MANUAL.md](docs/MANUAL.md).
